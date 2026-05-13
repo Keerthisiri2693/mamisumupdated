@@ -1,0 +1,46 @@
+<View style={styles.bottomNav}>
+  <TouchableOpacity style={styles.navItem}>
+    <MaterialCommunityIcons name="home" size={26} color={COLORS.primary} />
+    <Text style={styles.navTextActive}>Home</Text>
+  </TouchableOpacity>
+
+  <TouchableOpacity style={styles.navItem}>
+    <MaterialCommunityIcons name="food" size={26} color="#9CA3AF" />
+    <Text style={styles.navText}>Categories</Text>
+  </TouchableOpacity>
+
+  <TouchableOpacity style={styles.navItem}>
+    <MaterialCommunityIcons name="map-marker-radius" size={26} color="#9CA3AF" />
+    <Text style={styles.navText}>Nearby</Text>
+  </TouchableOpacity>
+
+  <TouchableOpacity style={styles.navItem}>
+    <MaterialCommunityIcons name="account-outline" size={26} color="#9CA3AF" />
+    <Text style={styles.navText}>Profile</Text>
+  </TouchableOpacity>
+</View>
+bottomNav: {
+  flexDirection: "row",
+  justifyContent: "space-around",
+  paddingVertical: 10,
+  backgroundColor: "#fff",
+  borderTopWidth: 1,
+  borderColor: "#E5E7EB",
+},
+
+navItem: {
+  alignItems: "center",
+},
+
+navText: {
+  fontSize: 11,
+  color: "#9CA3AF",
+  marginTop: 2,
+},
+
+navTextActive: {
+  fontSize: 11,
+  color: COLORS.primary,
+  marginTop: 2,
+  fontWeight: "700",
+},

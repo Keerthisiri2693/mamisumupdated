@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   Modal,
   ActivityIndicator,
-  Alert,Platform,BackHandler
+  Alert,Platform,BackHandler,
+  TextInput
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter,useFocusEffect } from "expo-router";
@@ -56,6 +57,8 @@ type Order = {
   totalBillAmount: string;
   createdAt: string;
   items: OrderItem[];
+  isPreOrder?: boolean;
+  preOrderDate?: string;
 };
 
 export default function AdminOrder() {
@@ -94,6 +97,10 @@ export default function AdminOrder() {
   const [showFilterModal, setShowFilterModal] = useState(false);
 const [filteredOrders, setFilteredOrders] = useState<Order[]>([]);
 const [activeFilter, setActiveFilter] = useState("ALL");
+
+const [showRejectionModal, setShowRejectionModal] = useState(false);
+const [rejectionOrderId, setRejectionOrderId] = useState<string | null>(null);
+const [rejectionReason, setRejectionReason] = useState("");
 
   /* 🔐 SESSION */
   useEffect(() => {
@@ -296,6 +303,39 @@ const FilterItem = ({
   }
 };
 
+const sendPreOrderResponse = async (orderId: string, status: string, message: string) => {
+  if (!token) return;
+  try {
+    setLoading(true);
+    const res = await fetch(`${API_BASE_URL}/api/Order/respond-preorder/${orderId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        status,
+        message,
+        audioUrl: ""
+      }),
+    });
+
+    if (!res.ok) {
+      Alert.alert("Error", "Failed to send response");
+      return;
+    }
+
+    Alert.alert("Success", `Pre-order ${status.toLowerCase()}`);
+    if (selectedShopId) fetchOrders(selectedShopId);
+  } catch (e) {
+    Alert.alert("Error", "Action failed");
+  } finally {
+    setLoading(false);
+    setShowRejectionModal(false);
+    setRejectionReason("");
+  }
+};
+
 
 
   return (
@@ -427,6 +467,30 @@ const FilterItem = ({
         <Text style={styles.amount}>₹ {item.totalBillAmount}</Text>
       </View>
 
+      {/* PRE-ORDER ACTIONS */}
+      {item.isPreOrder && item.orderStatus === "Pending" && (
+        <View style={styles.preOrderActions}>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.acceptBtn]}
+            onPress={() => sendPreOrderResponse(item.id, "Accepted", "Accepted")}
+          >
+            <MaterialCommunityIcons name="check" size={16} color="#FFF" />
+            <Text style={{color: "#FFF", fontWeight: "700", marginLeft: 4}}>Accept</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.rejectBtn]}
+            onPress={() => {
+              setRejectionOrderId(item.id);
+              setShowRejectionModal(true);
+            }}
+          >
+            <MaterialCommunityIcons name="close" size={16} color="#FFF" />
+            <Text style={{color: "#FFF", fontWeight: "700", marginLeft: 4}}>Reject</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* RELATIVE TIME */}
       <Text style={styles.date}>
         {getRelativeTime(item.createdAt)}
@@ -498,6 +562,44 @@ const FilterItem = ({
     </View>
   </View>
 </Modal>
+
+      {/* REJECTION MODAL */}
+      <Modal visible={showRejectionModal} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={styles.popup}>
+            <Text style={styles.popupTitle}>Reject Pre-Order</Text>
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: COLORS.border,
+                borderRadius: 8,
+                padding: 10,
+                minHeight: 80,
+                textAlignVertical: "top",
+                marginBottom: 12,
+              }}
+              placeholder="Enter reason for rejection"
+              value={rejectionReason}
+              onChangeText={setRejectionReason}
+              multiline
+            />
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <TouchableOpacity onPress={() => setShowRejectionModal(false)}>
+                <Text style={styles.closeBtn}>CANCEL</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  if (rejectionOrderId) {
+                    sendPreOrderResponse(rejectionOrderId, "Rejected", rejectionReason);
+                  }
+                }}
+              >
+                <Text style={[styles.closeBtn, { color: COLORS.danger }]}>REJECT</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
     </SafeAreaView>
   );
@@ -695,6 +797,30 @@ const styles = StyleSheet.create({
   orderNo: {
     fontWeight: "800",
     color: COLORS.textDark,
+  },
+
+  preOrderActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 12,
+    gap: 10,
+  },
+
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+
+  acceptBtn: {
+    backgroundColor: COLORS.success,
+  },
+
+  rejectBtn: {
+    backgroundColor: COLORS.danger,
   },
 
   chip: {

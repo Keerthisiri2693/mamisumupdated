@@ -298,10 +298,19 @@ const getProfile = async (authToken: string) => {
     />
 
     <TouchableOpacity onPress={() => setShowBranchModal(true)}>
-  <Text style={styles.shopName}>{shopName || "My Shop"}</Text>
-
-<Text style={styles.location}>{locationText}</Text>
-</TouchableOpacity>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Text style={styles.shopName}>{shopName || "My Shop"}</Text>
+        {primaryShop?.isApproved && (
+          <MaterialCommunityIcons
+            name="check-decagram"
+            size={16}
+            color="#FFF"
+            style={{ marginLeft: 4 }}
+          />
+        )}
+      </View>
+      <Text style={styles.location}>{locationText}</Text>
+    </TouchableOpacity>
   </View>
 {/* RIGHT : PROFILE */}
 <TouchableOpacity
@@ -406,7 +415,7 @@ const getProfile = async (authToken: string) => {
         
 
           default:
-            router.push(item.route);
+            router.push(item.route as any);
         }
       }}
     >
@@ -471,7 +480,7 @@ const getProfile = async (authToken: string) => {
               style={styles.upgradeBtn}
               onPress={() => {
                 setShowUpgrade(false);
-                router.push("/seller/subscription");
+                router.push("/sellerhome/subscription" as any);
               }}
             >
               <Text style={styles.upgradeBtnText}>Upgrade</Text>

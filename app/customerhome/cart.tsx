@@ -45,6 +45,7 @@ type CartItem = {
   rating: "kg" | "piece";
   userId: string;
   voiceMessageUrl?: string;
+  description?: string;
 };
 
 export default function CartScreen() {
@@ -55,6 +56,7 @@ export default function CartScreen() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [isPreOrder, setIsPreOrder] = useState(false);
 
   const soundRef = useRef<Audio.Sound | null>(null);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
@@ -66,6 +68,9 @@ export default function CartScreen() {
   useFocusEffect(
     useCallback(() => {
       getCartFromAPI();
+      AsyncStorage.getItem("isPreOrderFlow").then(val => {
+        setIsPreOrder(val === "true");
+      });
     }, [])
   );
 /* 🔙 ANDROID BACK → EXIT APP (CART) */
@@ -293,7 +298,12 @@ const placeOrder = async () => {
   try {
     const token = await AsyncStorage.getItem("token");
     const customerId = await AsyncStorage.getItem("loginuserId");
+    const isPreOrderFlow = await AsyncStorage.getItem("isPreOrderFlow");
     if (!token || !customerId) return;
+
+    const isPreOrderValue = isPreOrderFlow === "true";
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
 
     const orderPayload = {
       id: "",
@@ -304,6 +314,8 @@ const placeOrder = async () => {
       totalBillAmount: total.toFixed(2),
       customerId,
       createdAt: new Date().toISOString(),
+      isPreOrder: isPreOrderValue,
+      preOrderDate: isPreOrderValue ? tomorrow.toISOString() : null,
 
       items: cartItems.map((item) => {
         const rating = (item.rating || "").toLowerCase();
@@ -389,6 +401,16 @@ const placeOrder = async () => {
         <Text style={styles.headerTitle}>{t("mycart")}</Text>
         <View style={{ width: 26 }} />
       </View>
+
+      {/* PRE-ORDER BANNER */}
+      {isPreOrder && (
+        <View style={styles.preOrderBanner}>
+          <MaterialCommunityIcons name="clock-outline" size={20} color="#FFF" />
+          <Text style={styles.preOrderBannerText}>
+            This is a Pre-Order for Tomorrow only.
+          </Text>
+        </View>
+      )}
 
       {/* CART LIST */}
    <FlatList
@@ -569,6 +591,20 @@ const placeOrder = async () => {
 /* 🎨 STYLES */
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
+
+  preOrderBanner: {
+    backgroundColor: "#F59E0B",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 10,
+    gap: 8,
+  },
+  preOrderBannerText: {
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 14,
+  },
 
   header: {
     backgroundColor: COLORS.primary,

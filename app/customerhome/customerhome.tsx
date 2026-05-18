@@ -475,6 +475,41 @@ const isClosingSoon = (closeTime?: string, minutes = 30) => {
 
 
 
+        {/* 📅 PRE-ORDER SHOPS */}
+        {shops.filter(s => s.acceptsPreOrders).length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>{t("preordershops")}</Text>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              data={shops.filter(s => s.acceptsPreOrders)}
+              keyExtractor={(item, index) => `${item.id}-${index}`}
+              contentContainerStyle={{ paddingHorizontal: 16 }}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    router.push({
+                      pathname: "/customerhome/shopproductlist",
+                      params: { shopId: item.id, isPreOrder: "true" },
+                    });
+                  }}
+                  style={styles.categoryCard}
+                >
+                  <View style={styles.circleWrapper}>
+                    <Image
+                      source={{ uri: item.shopImage }}
+                      style={styles.circleImage}
+                      resizeMode="cover"
+                    />
+                  </View>
+                  <Text style={styles.categoryText}>{item.shopName}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </>
+        )}
+
         {/* ⭐ RECOMMENDED */}
         {filteredShops.length > 0 && (
           <Text style={styles.sectionTitle}>{t("recommendedforyou")}</Text>
@@ -510,7 +545,17 @@ renderItem={({ item }) => {
       />
 
       <View style={styles.infoBox}>
-        <Text style={styles.recommendText}>{item.shopName}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={styles.recommendText}>{item.shopName}</Text>
+          {item.isApproved && (
+            <MaterialCommunityIcons
+              name="check-decagram"
+              size={16}
+              color="#1D9BF0"
+              style={{ marginLeft: 4 }}
+            />
+          )}
+        </View>
 
         {isOpen ? (
           closingSoon ? (
@@ -753,7 +798,12 @@ openText: {
 closedText: {
   fontSize: 12,
   color: "#DC2626",
-  fontWeight:"700",
+  fontWeight: "700",
+},
+closingSoonText: {
+  fontSize: 12,
+  color: "#EA580C",
+  fontWeight: "700",
 },
 
 

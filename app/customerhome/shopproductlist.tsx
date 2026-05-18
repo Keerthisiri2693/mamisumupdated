@@ -41,9 +41,10 @@ const DEFAULT_CATEGORIES = [
 
 
 export default function ShopProductsScreen() {
-  const { shopId, category } = useLocalSearchParams<{
+  const { shopId, category, isPreOrder } = useLocalSearchParams<{
   shopId?: string;
   category?: string;
+  isPreOrder?: string;
 }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -78,6 +79,14 @@ export default function ShopProductsScreen() {
     }, [])
   );
 
+
+useEffect(() => {
+  if (isPreOrder === "true") {
+    AsyncStorage.setItem("isPreOrderFlow", "true");
+  } else {
+    AsyncStorage.removeItem("isPreOrderFlow");
+  }
+}, [isPreOrder]);
 
 useEffect(() => {
   if (selectedCategory === "All") {

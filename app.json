@@ -11,7 +11,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.anonymous.mamisum",
-      "buildNumber": "5"
+      "buildNumber": "5",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
+        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use the microphone."
+      }
     },
     "android": {
       "versionCode": 5,
@@ -20,7 +24,8 @@
       "allowBackup": false,
       "permissions": [
         "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION"
+        "ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/mamisumlogo.png",
@@ -49,8 +54,9 @@
     },
     "extra": {
       "eas": {
-        "projectId": "e596077b-adf1-4844-82f1-609ba4959b08"
-      }
+        "projectId": "d2fd40c5-1fb5-4f59-88cc-ca431f2f3e92"
+      },
+      "router": {}
     }
   }
 }

@@ -182,6 +182,7 @@ export default function ShopProfile() {
   const [shopImage, setShopImage] = useState<string | null>(null);
   const [docImage, setDocImage] = useState<string | null>(null);
   const [paidSubscription, setPaidSubscription] = useState(false);
+  const [acceptsPreOrders, setAcceptsPreOrders] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [subscriptionDate, setSubscriptionDate] = useState<Date | null>(null);
   const [openTime, setOpenTime] = useState("");
@@ -396,6 +397,7 @@ const populateShop = (raw: any) => {
   setOpenTime(s.ShopOpenTime || s.shopOpenTime || "");
   setCloseTime(s.ShopCloseTime || s.shopCloseTime || "");
   setShopOpen(Boolean(s.ShopOpenClose ?? s.shopOpenClose));
+  setAcceptsPreOrders(Boolean(s.AcceptsPreOrders ?? s.acceptsPreOrders));
 
   /* ✅ CATEGORY NORMALIZATION (FIXED) */
   let rawCategories: any[] = [];
@@ -439,6 +441,7 @@ const populateShop = (raw: any) => {
     setOpenTime(s.ShopOpenTime ?? "");
     setCloseTime(s.ShopCloseTime ?? "");
     setShopOpen(Boolean(s.ShopOpenClose));
+    setAcceptsPreOrders(Boolean(s.AcceptsPreOrders));
     setCategories(JSON.parse(s.ShopCategory || "[]"));
     setShopImage(s.ShopImage || null);
     setDocImage(s.DocumentImage || null);
@@ -547,7 +550,8 @@ const getCurrentDateAndTime = () => {
   );
 }
 
-      form.append("PaidSubscription", paidSubscription);
+      form.append("PaidSubscription", String(paidSubscription));
+      form.append("AcceptsPreOrders", String(acceptsPreOrders));
 
      
       form.append("SubscriptionPlan", "Free");
@@ -646,7 +650,8 @@ const updateShop = async () => {
     form.append("Latitude", String(geo[0].latitude));
     form.append("Longitude", String(geo[0].longitude));
     form.append("ShopCategory", JSON.stringify(categories));
-    form.append("PaidSubscription", paidSubscription);
+    form.append("PaidSubscription", String(paidSubscription));
+    form.append("AcceptsPreOrders", String(acceptsPreOrders));
 
     if (shopImage)
       form.append("ShopImage", {
@@ -877,6 +882,14 @@ const updateShop = async () => {
               setSubscriptionDate(null); // reset when off
             }
           }}
+        />
+      </View>
+
+      <View style={styles.row}>
+        <Text style={styles.label}>Accept Pre-Orders</Text>
+        <Switch
+          value={acceptsPreOrders}
+          onValueChange={(value) => setAcceptsPreOrders(value)}
         />
       </View>
 

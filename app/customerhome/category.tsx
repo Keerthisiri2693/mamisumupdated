@@ -67,11 +67,11 @@ export default function CategoryShops() {
 
     // ⚠️ fallback ONLY if param missing
     if (!cityToUse) {
-      cityToUse = await AsyncStorage.getItem("selectedAddressCity");
+      cityToUse = (await AsyncStorage.getItem("selectedAddressCity")) ?? undefined;
     }
 
     if (!cityToUse) {
-      cityToUse = await AsyncStorage.getItem("city");
+      cityToUse = (await AsyncStorage.getItem("city")) ?? undefined;
     }
 
     setCity(cityToUse ?? "");
@@ -230,7 +230,17 @@ export default function CategoryShops() {
       />
 
       <View style={styles.info}>
-        <Text style={styles.name}>{item.shopName}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={styles.name}>{item.shopName}</Text>
+          {item.isApproved && (
+            <MaterialCommunityIcons
+              name="check-decagram"
+              size={16}
+              color="#1D9BF0"
+              style={{ marginLeft: 4 }}
+            />
+          )}
+        </View>
 
         <View style={styles.row}>
           <MaterialCommunityIcons

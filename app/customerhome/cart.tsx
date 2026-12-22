@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -16,7 +16,14 @@ import {
 } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Audio } from "expo-av";
+import {
+  AudioModule,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+  useAudioRecorder,
+  RecordingPresets,
+  setAudioModeAsync,
+} from "expo-audio";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Platform } from "react-native";
 
@@ -58,11 +65,21 @@ export default function CartScreen() {
   const [loading, setLoading] = useState(false);
   const [isPreOrder, setIsPreOrder] = useState(false);
 
-  const soundRef = useRef<Audio.Sound | null>(null);
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
+  // expo-audio manages recorder/player lifecycles through these hooks.
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const audioPlayer = useAudioPlayer(null);
+  const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
+
   const [recordingItemId, setRecordingItemId] = useState<string | null>(null);
   const [playingItemId, setPlayingItemId] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const isPlaying = audioPlayerStatus.playing;
+
+  // Reset the play icon when the voice message finishes.
+  useEffect(() => {
+    if (audioPlayerStatus.didJustFinish) {
+      setPlayingItemId(null);
+    }
+  }, [audioPlayerStatus.didJustFinish]);
 
   /* 🔄 LOAD CART */
   useFocusEffect(
@@ -193,50 +210,62 @@ const updateQty = async (item: CartItem, type: "plus" | "minus") => {
     }
   };
 
-  /* 🎙️ RECORD VOICE */
+  /* 🎙️ RECORD VOICE — expo-audio */
   const startRecording = async (cartItemId: string) => {
     try {
-      const permission = await Audio.requestPermissionsAsync();
-      if (!permission.granted) return;
+      if (recordingItemId) {
+        Alert.alert("Recording in progress", "Please stop the current recording first.");
+        return;
+      }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Microphone permission", "Please allow microphone access to record a voice message.");
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
 
-      const rec = new Audio.Recording();
-      await rec.prepareToRecordAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-      await rec.startAsync();
-
-      setRecording(rec);
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
       setRecordingItemId(cartItemId);
     } catch (e) {
       console.log("START RECORD ERROR", e);
+      setRecordingItemId(null);
+      Alert.alert("Recording Error", "Unable to start voice recording.");
     }
   };
 
   const stopRecording = async () => {
-    if (!recording || !recordingItemId) return;
+    if (!recordingItemId || !audioRecorder.isRecording) return;
+
+    const currentRecordingItemId = recordingItemId;
 
     try {
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
-      if (!uri) return;
+      await audioRecorder.stop();
+      const uri = audioRecorder.uri;
+      if (!uri) {
+        throw new Error("Recording file was not created.");
+      }
 
       const token = await AsyncStorage.getItem("token");
-      if (!token) return;
+      if (!token) {
+        Alert.alert("Session expired", "Please log in again to upload your voice message.");
+        return;
+      }
 
       const formData = new FormData();
       formData.append("file", {
         uri,
-        name: "voice-note.wav",
-        type: "audio/wav",
+        name: "voice-note.m4a",
+        type: "audio/mp4",
       } as any);
 
-      await fetch(
-        `${API_BASE_URL}/api/Cart/${recordingItemId}/voice-message`,
+      const response = await fetch(
+        `${API_BASE_URL}/api/Cart/${currentRecordingItemId}/voice-message`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
@@ -244,47 +273,46 @@ const updateQty = async (item: CartItem, type: "plus" | "minus") => {
         }
       );
 
-      getCartFromAPI();
-    } catch (e) {
-      console.log("STOP RECORD ERROR", e);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(errorText || `Voice upload failed (${response.status})`);
+      }
+
+      await getCartFromAPI();
+      Alert.alert("Voice message", "Your voice message was uploaded successfully.");
+    } catch (e: any) {
+      console.log("STOP RECORD / UPLOAD ERROR", e);
+      Alert.alert("Voice Message Error", e?.message || "Unable to upload voice message.");
     } finally {
-      setRecording(null);
       setRecordingItemId(null);
+      try {
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+      } catch (modeError) {
+        console.log("RESET AUDIO MODE ERROR", modeError);
+      }
     }
   };
 
-  /* ▶️ PLAY VOICE */
+  /* ▶️ PLAY / ⏸ PAUSE VOICE — expo-audio */
   const togglePlayVoice = async (itemId: string, url: string) => {
     try {
-      if (playingItemId === itemId && isPlaying) {
-        await soundRef.current?.pauseAsync();
-        setIsPlaying(false);
+      if (playingItemId === itemId && audioPlayerStatus.playing) {
+        audioPlayer.pause();
         return;
       }
 
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true }
-      );
-
-      soundRef.current = sound;
+      // Stop the previous item before loading the selected voice message.
+      audioPlayer.pause();
+      audioPlayer.replace({ uri: url });
       setPlayingItemId(itemId);
-      setIsPlaying(true);
-
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          setIsPlaying(false);
-          setPlayingItemId(null);
-          sound.unloadAsync();
-        }
-      });
+      audioPlayer.play();
     } catch (e) {
       console.log("PLAY VOICE ERROR", e);
+      setPlayingItemId(null);
+      Alert.alert("Playback Error", "Unable to play this voice message.");
     }
   };
 

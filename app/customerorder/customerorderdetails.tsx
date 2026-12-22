@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -15,7 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { useTranslation } from "react-i18next";
-import { Audio } from "expo-av";
+import {
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from "expo-audio";
 
 /* 🌿 THEME */
 const COLORS = {
@@ -48,11 +51,18 @@ export default function OrderDetailsScreen() {
 const [customerProfile, setCustomerProfile] = useState<any>(null);
 
 
-  /* 🎙️ VOICE STATE */
-  const soundRef = useRef<Audio.Sound | null>(null);
+  /* 🎙️ VOICE STATE - Expo SDK 55 expo-audio */
+  const audioPlayer = useAudioPlayer(null);
+  const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
   const [playingItemId, setPlayingItemId] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const isPlaying = audioPlayerStatus.playing;
   const [pendingInvoice, setPendingInvoice] = useState(false);
+
+  useEffect(() => {
+    if (audioPlayerStatus.didJustFinish) {
+      setPlayingItemId(null);
+    }
+  }, [audioPlayerStatus.didJustFinish]);
 
 
 useEffect(() => {
@@ -174,40 +184,21 @@ if (firstProductId) {
     }
   };
 
-  /* 🎙️ PLAY / PAUSE VOICE */
+  /* 🎙️ PLAY / PAUSE VOICE - expo-audio */
   const togglePlayVoice = async (itemId: string, url: string) => {
     try {
-      if (playingItemId === itemId && isPlaying) {
-        await soundRef.current?.pauseAsync();
-        setIsPlaying(false);
+      if (playingItemId === itemId && audioPlayerStatus.playing) {
+        audioPlayer.pause();
         return;
       }
 
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-        soundRef.current = null;
-      }
-
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true }
-      );
-
-      soundRef.current = sound;
+      audioPlayer.pause();
+      audioPlayer.replace({ uri: url });
       setPlayingItemId(itemId);
-      setIsPlaying(true);
-
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (!status.isLoaded) return;
-        if (status.didJustFinish) {
-          setPlayingItemId(null);
-          setIsPlaying(false);
-          sound.unloadAsync();
-          soundRef.current = null;
-        }
-      });
+      audioPlayer.play();
     } catch (e) {
       console.log("VOICE PLAY ERROR", e);
+      setPlayingItemId(null);
     }
   };
 

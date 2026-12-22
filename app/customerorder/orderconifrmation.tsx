@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,10 @@ import {
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Audio } from "expo-av";
+import {
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from "expo-audio";
 
 /* 🎨 THEME */
 const COLORS = {
@@ -61,10 +64,11 @@ export default function OrderConfirmationScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  /* 🔊 AUDIO */
-  const soundRef = useRef<Audio.Sound | null>(null);
+  /* 🔊 AUDIO - expo-audio */
+  const audioPlayer = useAudioPlayer(null);
+  const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const isPlaying = audioPlayerStatus.playing;
 
   /* ⭐ REVIEW STATE */
   const [ratings, setRatings] = useState<Record<string, number>>({});
@@ -74,10 +78,13 @@ export default function OrderConfirmationScreen() {
 
   useEffect(() => {
     if (orderId) fetchOrder();
-    return () => {
-      soundRef.current?.unloadAsync();
-    };
   }, [orderId]);
+
+  useEffect(() => {
+    if (audioPlayerStatus.didJustFinish) {
+      setPlayingIndex(null);
+    }
+  }, [audioPlayerStatus.didJustFinish]);
 
   const fetchOrder = async () => {
     try {
@@ -100,35 +107,25 @@ export default function OrderConfirmationScreen() {
     }
   };
 
-  /* 🎙 VOICE */
+  /* 🎙 VOICE PLAYBACK - expo-audio */
   const togglePlayVoice = async (index: number, url: string) => {
-    if (playingIndex === index && isPlaying) {
-      await soundRef.current?.pauseAsync();
-      setIsPlaying(false);
-      return;
-    }
-
-    if (soundRef.current) {
-      await soundRef.current.unloadAsync();
-    }
-
-    const { sound } = await Audio.Sound.createAsync(
-      { uri: url },
-      { shouldPlay: true }
-    );
-
-    soundRef.current = sound;
-    setPlayingIndex(index);
-    setIsPlaying(true);
-
-    sound.setOnPlaybackStatusUpdate((status) => {
-      if (!status.isLoaded) return;
-      if (status.didJustFinish) {
-        setPlayingIndex(null);
-        setIsPlaying(false);
-        sound.unloadAsync();
+    try {
+      // Pause the currently playing voice note.
+      if (playingIndex === index && audioPlayerStatus.playing) {
+        audioPlayer.pause();
+        return;
       }
-    });
+
+      // Stop the previous item and load the selected voice note.
+      audioPlayer.pause();
+      audioPlayer.replace({ uri: url });
+      setPlayingIndex(index);
+      audioPlayer.play();
+    } catch (playError) {
+      console.error("Voice playback error:", playError);
+      setPlayingIndex(null);
+      Alert.alert("Playback error", "Unable to play this voice note.");
+    }
   };
 
   /* ⭐ SUBMIT REVIEW */

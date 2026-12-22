@@ -11,14 +11,33 @@ import {
   Platform,
 } from "react-native";
 import { useState } from "react";
-import { router } from "expo-router";
+import { router ,useRouter} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Colors } from "@/constants/theme";
+import { BackHandler } from "react-native";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback } from "react";
 
 
 const API_URL = "https://api.mamisum.com/api/User/updatePassword";
 
 export default function ChangePasswordScreen() {
+  const router = useRouter();
+
+  useFocusEffect(
+  useCallback(() => {
+    const onBackPress = () => {
+      return true; // disables Android hardware back button
+    };
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      onBackPress
+    );
+
+    return () => subscription.remove();
+  }, [])
+);
   const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -73,16 +92,44 @@ return (
     behavior={Platform.OS === "ios" ? "padding" : "height"}
     keyboardVerticalOffset={Platform.OS === "ios" ? 80 : 0}
   >
+    {/* HEADER */}
+    <View style={styles.header}>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={() => router.back()}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name="arrow-back"
+          size={26}
+          color="#FFFFFF"
+        />
+      </TouchableOpacity>
+
+      <Text style={styles.headerTitle}>
+        Change Password
+      </Text>
+
+      {/* Empty view for center alignment */}
+      <View style={styles.headerRight} />
+    </View>
+
     <ScrollView
+      style={{ flex: 1 }}
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
       <View style={styles.card}>
-        <Text style={styles.title}>Change Password</Text>
+        <Text style={styles.title}>
+          Change Password
+        </Text>
+
         <Text style={styles.subtitle}>
           Secure your account by updating your password
         </Text>
 
+        {/* EMAIL */}
         <TextInput
           placeholder="Email"
           keyboardType="email-address"
@@ -92,7 +139,7 @@ return (
           onChangeText={setEmail}
         />
 
-        {/* Current Password */}
+        {/* CURRENT PASSWORD */}
         <View style={styles.passwordWrapper}>
           <TextInput
             placeholder="Current Password"
@@ -101,20 +148,27 @@ return (
             value={currentPassword}
             onChangeText={setCurrentPassword}
           />
+
           <TouchableOpacity
             onPress={() =>
-              setShowCurrentPassword(!showCurrentPassword)
+              setShowCurrentPassword(
+                !showCurrentPassword
+              )
             }
           >
             <Ionicons
-              name={showCurrentPassword ? "eye-off" : "eye"}
+              name={
+                showCurrentPassword
+                  ? "eye-off"
+                  : "eye"
+              }
               size={22}
               color="#6B7280"
             />
           </TouchableOpacity>
         </View>
 
-        {/* New Password */}
+        {/* NEW PASSWORD */}
         <View style={styles.passwordWrapper}>
           <TextInput
             placeholder="New Password"
@@ -123,17 +177,27 @@ return (
             value={newPassword}
             onChangeText={setNewPassword}
           />
+
           <TouchableOpacity
-            onPress={() => setShowNewPassword(!showNewPassword)}
+            onPress={() =>
+              setShowNewPassword(
+                !showNewPassword
+              )
+            }
           >
             <Ionicons
-              name={showNewPassword ? "eye-off" : "eye"}
+              name={
+                showNewPassword
+                  ? "eye-off"
+                  : "eye"
+              }
               size={22}
               color="#6B7280"
             />
           </TouchableOpacity>
         </View>
 
+        {/* BUTTON */}
         <TouchableOpacity
           style={[
             styles.button,
@@ -143,9 +207,11 @@ return (
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color="#FFFFFF" />
           ) : (
-            <Text style={styles.buttonText}>Send OTP</Text>
+            <Text style={styles.buttonText}>
+              Send OTP
+            </Text>
           )}
         </TouchableOpacity>
       </View>
@@ -232,6 +298,36 @@ passwordInput: {
   paddingVertical: 12,
   fontSize: 16,
   color: "#111827",
+},
+
+
+
+header: {
+  height: 100,
+  backgroundColor: "#128321",
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  paddingHorizontal: 16,
+},
+
+backButton: {
+  width: 40,
+  height: 40,
+  alignItems: "flex-start",
+  justifyContent: "center",
+},
+
+headerTitle: {
+  flex: 1,
+  textAlign: "center",
+  fontSize: 18,
+  fontWeight: "700",
+  color: "#FFFFFF",
+},
+
+headerRight: {
+  width: 40,
 },
 
 });

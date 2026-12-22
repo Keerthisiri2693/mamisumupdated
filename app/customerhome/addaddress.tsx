@@ -165,7 +165,7 @@ const filteredStates = useMemo(() => {
 
   /* ✅ VALIDATION */
   const validate = () => {
-    if (!form.name || !form.mobileNo || !form.house || !form.city || form.state) {
+    if (!form.name || !form.mobileNo || !form.house || !form.city || form.state || form.area) {
       Alert.alert("Validation", "Please fill all required fields");
       return false;
     }

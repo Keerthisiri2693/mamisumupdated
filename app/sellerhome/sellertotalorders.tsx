@@ -29,13 +29,15 @@ const API_BASE_URL = "https://api.mamisum.com";
 
 /* 🌿 THEME */
 const COLORS = {
-  primary: "#128321",
-  bg: "#F3FAF6",
+  primary: "#15803D",
+  primaryDark: "#14532D",
+  primarySoft: "#E9F7EE",
+  bg: "#F5F9F6",
   card: "#FFFFFF",
-  textDark: "#0F2A1D",
-  textMuted: "#6B8F7A",
-  danger: "#DC2626",
-  border: "#e4e1e1ff",
+  textDark: "#163524",
+  textMuted: "#718779",
+  danger: "#C0392B",
+  border: "#DFEAE2",
 };
 
 /* ---------------- TYPES ---------------- */
@@ -266,6 +268,14 @@ const FilterItem = ({
 };
 
 
+  const totalOrderCount = orders.length;
+  const pendingOrderCount = orders.filter((o) =>
+    o.items?.some((i) => i.deliveryStatus?.toLowerCase() === "pending")
+  ).length;
+  const deliveredOrderCount = orders.filter((o) =>
+    o.items?.length > 0 && o.items.every((i) => i.deliveryStatus?.toLowerCase() === "delivered")
+  ).length;
+
   /* ---------------- UI ---------------- */
 
   return (
@@ -273,37 +283,64 @@ const FilterItem = ({
       <StatusBar style="light" backgroundColor={COLORS.primary} />
 
       {/* HEADER */}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <MaterialCommunityIcons
-            name="arrow-left"
-            size={26}
-            color="#FFF"
-          />
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity
+          style={styles.headerIconButton}
+          onPress={() => router.back()}
+          activeOpacity={0.75}
+          hitSlop={8}
+        >
+          <MaterialCommunityIcons name="arrow-left" size={23} color="#FFF" />
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>
+        <Text style={styles.headerTitle} numberOfLines={1}>
           {status === "Pending" ? "Active Orders" : "Total Orders"}
         </Text>
 
-        <TouchableOpacity
-          onPress={() => branches.length && setShowBranchPopup(true)}
-        >
-          <MaterialCommunityIcons
-            name="storefront-outline"
-            size={26}
-            color="#FFF"
-          />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => branches.length && setShowBranchPopup(true)}
+            activeOpacity={0.75}
+            hitSlop={6}
+          >
+            <MaterialCommunityIcons name="storefront-outline" size={22} color="#FFF" />
+          </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => setShowFilterModal(true)}>
-          <MaterialCommunityIcons
-    name="filter-variant"
-    size={26}
-    color="#FFF"
-  />
-</TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => setShowFilterModal(true)}
+            activeOpacity={0.75}
+            hitSlop={6}
+          >
+            <MaterialCommunityIcons name="filter-variant" size={22} color="#FFF" />
+          </TouchableOpacity>
+        </View>
+      </View>
 
+      {/* ORDER OVERVIEW */}
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#E8F5E9" }]}>
+            <MaterialCommunityIcons name="clipboard-list-outline" size={19} color={COLORS.primary} />
+          </View>
+          <Text style={styles.summaryValue}>{totalOrderCount}</Text>
+          <Text style={styles.summaryLabel}>Total</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#FFF4DB" }]}>
+            <MaterialCommunityIcons name="clock-outline" size={19} color="#B7791F" />
+          </View>
+          <Text style={styles.summaryValue}>{pendingOrderCount}</Text>
+          <Text style={styles.summaryLabel}>Pending</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#E5F7EC" }]}>
+            <MaterialCommunityIcons name="check-circle-outline" size={19} color="#168044" />
+          </View>
+          <Text style={styles.summaryValue}>{deliveredOrderCount}</Text>
+          <Text style={styles.summaryLabel}>Delivered</Text>
+        </View>
       </View>
 
       {loading && (
@@ -513,26 +550,48 @@ const DetailRow = ({
 
 /* ---------------- STATUS CHIP ---------------- */
 
-const StatusChip = ({ status }: { status: string }) => {
-  const normalized = status.toLowerCase();
-  let bg = "#E5E7EB";
-  let text = "#374151";
+const StatusChip = ({ status }: { status?: string }) => {
+  // Normalize API values such as "In Progress", "in-progress", or "INPROGRESS".
+  const rawStatus = String(status ?? "").trim();
+  const normalized = rawStatus.toLowerCase().replace(/[\\s_-]/g, "");
 
-  if (normalized === "pending") {
-    bg = "#FEF3C7";
-    text = "#B45309";
-  } else if (normalized === "delivered") {
-    bg = "#DCFCE7";
-    text = "#166534";
-  } else if (normalized === "inprogress") {
-    bg = "#DBEAFE";
-    text = "#1E40AF";
+  let label = rawStatus || "Pending";
+  let bg = "#FFF4DF";
+  let foreground = "#925B08";
+  let border = "#F2D49B";
+  let icon: keyof typeof MaterialCommunityIcons.glyphMap = "clock-outline";
+
+  if (normalized === "delivered" || normalized === "complete" || normalized === "completed") {
+    label = "Delivered";
+    bg = "#E5F6EB";
+    foreground = "#176B36";
+    border = "#B9E3C7";
+    icon = "check-circle";
+  } else if (normalized === "inprogress" || normalized === "processing" || normalized === "accepted") {
+    label = "In Progress";
+    bg = "#EAF2FF";
+    foreground = "#2457A6";
+    border = "#C9DAF8";
+    icon = "progress-clock";
+  } else if (normalized === "cancelled" || normalized === "canceled" || normalized === "rejected") {
+    label = normalized === "rejected" ? "Rejected" : "Cancelled";
+    bg = "#FDECEC";
+    foreground = "#B42318";
+    border = "#F5C6C3";
+    icon = "close-circle";
+  } else if (normalized === "pending" || !normalized) {
+    label = "Pending";
+    bg = "#FFF4DF";
+    foreground = "#925B08";
+    border = "#F2D49B";
+    icon = "clock-outline";
   }
 
   return (
-    <View style={[styles.chip, { backgroundColor: bg }]}>
-      <Text style={[styles.chipText, { color: text }]}>
-        {status}
+    <View style={[styles.chip, { backgroundColor: bg, borderColor: border }]}>
+      <MaterialCommunityIcons name={icon} size={13} color={foreground} />
+      <Text style={[styles.chipText, { color: foreground }]} numberOfLines={1}>
+        {label}
       </Text>
     </View>
   );
@@ -541,207 +600,127 @@ const StatusChip = ({ status }: { status: string }) => {
 /* ---------------- STYLES ---------------- */
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-
+  safe: { flex: 1, backgroundColor: "#F5F8F6" },
   header: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingBottom: 11,
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 6,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
   },
-
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
   headerTitle: {
     color: "#FFF",
     fontSize: 18,
     fontWeight: "800",
-  },
-
-  loader: { marginTop: 20 },
-
-emptyWrap: {
-  flex: 1,
-  justifyContent: "center",
-  alignItems: "center",
-  paddingBottom: 80,   // keeps space
-  
-},
-
-
-emptyTitle: {
-  marginTop: 16,
-  fontSize: 18,
-  fontWeight: "800",
-  color: "#374151",
-  textAlign: "center",   
-  
-},
-
-emptySub: {
-  marginTop: 6,
-  fontSize: 14,
-  color: COLORS.textMuted,
-  textAlign: "center",   
-  paddingHorizontal: 24,
-  
-},
-
-  itemCount: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 2,
-    fontWeight: "600",
-  },
-
-  orderCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
-    elevation: 4,
-  },
-
-  orderTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-
-  orderNo: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.textDark,
-  },
-
-  orderTime: {
-    marginTop: 4,
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: 12,
-  },
-
-  amountRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    alignSelf: "flex-end",
-  },
-
-  amount: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.primary,
-  },
-
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    alignSelf:"center",
-  },
-
-  chipText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    alignItems: "center",
+    textAlign: "center",
+    marginHorizontal: 2,
   },
-
-  popup: {
-    width: "85%",
+  loader: { marginTop: 14 },
+  summaryRow: {
+    flexDirection: "row",
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 2,
+    gap: 10,
+  },
+  summaryCard: {
+    flex: 1,
+    minHeight: 94,
+    backgroundColor: "#FFF",
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 11,
+    borderWidth: 1,
+    borderColor: "#E7EEE9",
+    elevation: 1,
+  },
+  summaryIcon: {
+    width: 31, height: 31, borderRadius: 10,
+    alignItems: "center", justifyContent: "center", marginBottom: 5,
+  },
+  summaryValue: { color: COLORS.textDark, fontSize: 19, fontWeight: "800" },
+  summaryLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: "600", marginTop: 1 },
+  emptyWrap: { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 75, paddingBottom: 80 },
+  emptyTitle: { marginTop: 16, fontSize: 18, fontWeight: "800", color: "#374151", textAlign: "center" },
+  emptySub: { marginTop: 6, fontSize: 13, color: COLORS.textMuted, textAlign: "center", paddingHorizontal: 24 },
+  itemCount: { fontSize: 11, color: COLORS.textMuted, marginTop: 4, fontWeight: "700" },
+  orderCard: {
     backgroundColor: "#FFF",
     borderRadius: 16,
-    padding: 16,
+    padding: 14,
+    marginBottom: 11,
+    borderWidth: 1,
+    borderColor: "#E8EEE9",
+    elevation: 2,
+    shadowColor: "#153B25",
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
   },
-
-  popupTitle: {
-    fontWeight: "800",
-    fontSize: 16,
-    marginBottom: 12,
-  },
-
-  branchItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderColor: COLORS.border,
-  },
-
-  branchText: {
-    fontWeight: "700",
-    color: COLORS.textDark,
-  },
-
-  detailRow: {
+  orderTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  orderNo: { fontSize: 15, fontWeight: "800", color: COLORS.textDark },
+  orderTime: { marginTop: 4, fontSize: 11, color: COLORS.textMuted },
+  divider: { height: 1, backgroundColor: "#EDF1EE", marginVertical: 10 },
+  amountRow: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end", backgroundColor: "#EFF8F1", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
+  amount: { fontSize: 16, fontWeight: "800", color: COLORS.primary },
+  chip: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    marginVertical: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-start",
+    flexShrink: 0,
+    gap: 6,
+    minHeight: 32,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 30,
+    borderWidth: 1,
   },
-
-  label: {
-    fontSize: 13,
-    color: COLORS.textMuted,
+  chipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "900",
+    letterSpacing: 0.15,
+    includeFontPadding: false,
+    textAlignVertical: "center",
   },
-
-  value: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.textDark,
+  overlay: { flex: 1, backgroundColor: "rgba(10,25,16,0.48)", justifyContent: "center", alignItems: "center", padding: 18 },
+  popup: { width: "100%", maxWidth: 420, backgroundColor: "#FFF", borderRadius: 20, padding: 20, elevation: 10 },
+  popupTitle: { fontWeight: "800", fontSize: 18, marginBottom: 14, color: COLORS.textDark },
+  branchItem: { paddingVertical: 14, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: COLORS.border },
+  branchText: { fontWeight: "700", color: COLORS.textDark, fontSize: 14 },
+  detailRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginVertical: 9, gap: 14 },
+  label: { fontSize: 12, color: COLORS.textMuted, flex: 1 },
+  value: { fontSize: 13, fontWeight: "700", color: COLORS.textDark, flex: 1.5, textAlign: "right" },
+  actionRow: { flexDirection: "row", justifyContent: "space-around", marginVertical: 16 },
+  actionBtn: { backgroundColor: COLORS.primary, paddingVertical: 10, paddingHorizontal: 22, borderRadius: 10 },
+  actionText: { color: "#FFF", fontWeight: "700" },
+  customerBtn: {
+    flexDirection: "row", alignItems: "center", alignSelf: "flex-start",
+    gap: 7, marginTop: 11, paddingHorizontal: 11, paddingVertical: 8,
+    backgroundColor: "#EFF8F1", borderRadius: 10,
   },
-
-  actionRow: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginVertical: 16,
-  },
-
-  actionBtn: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 22,
-    borderRadius: 10,
-  },
-
-  actionText: {
-    color: "#FFF",
-    fontWeight: "700",
-  },
-customerBtn: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 6,
-  marginTop: 10,
-  
-},
-customerBtnText: {
-  color: "#128321",
-  fontWeight: "700",
-},
-
-  closeBtn: {
-    textAlign: "center",
-    color: COLORS.danger,
-    fontWeight: "800",
-    marginTop: 10,
-  },
-
-  filterItem: {
-  paddingVertical: 12,
-},
-
-filterText: {
-  fontSize: 15,
-  fontWeight: "700",
-  color: COLORS.textDark,
-},
-
+  customerBtnText: { color: COLORS.primary, fontWeight: "700", fontSize: 12 },
+  closeBtn: { textAlign: "center", color: COLORS.danger, fontWeight: "800", marginTop: 16, paddingVertical: 7 },
+  filterItem: { paddingVertical: 13, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: "#F0F2F0" },
+  filterText: { fontSize: 14, fontWeight: "700", color: COLORS.textDark },
 });

@@ -17,7 +17,7 @@ import bn from "./bn";
 import as from "./as";
 
 i18n.use(initReactI18next).init({
-  compatibilityJSON: "v3",
+  compatibilityJSON: "v4",
   resources: {
     en: { translation: en },
     ta: { translation: ta },

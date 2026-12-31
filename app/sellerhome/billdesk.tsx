@@ -1,4 +1,6 @@
+
 import React, { useEffect, useRef, useState } from "react";
+
 import {
   View,
   ActivityIndicator,
@@ -7,10 +9,38 @@ import {
   BackHandler,
   Platform,
 } from "react-native";
+
 import { WebView } from "react-native-webview";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useLocalSearchParams,
+  useRouter,
+  type Href,
+} from "expo-router";
 
 const RETURN_PATH = "/api/billdesk/return";
+
+type BillDeskParams = {
+  mercid?: string | string[];
+  bdorderid?: string | string[];
+  rdata?: string | string[];
+  redirectUrl?: string | string[];
+};
+
+const getParam = (
+  value: string | string[] | undefined
+): string => {
+  return Array.isArray(value) ? value[0] || "" : value || "";
+};
+
+// Escape values before inserting them into HTML attributes
+const escapeHtml = (value: string): string => {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+};
 
 export default function BillDeskScreen() {
   const router = useRouter();
@@ -19,108 +49,188 @@ export default function BillDeskScreen() {
   const [loading, setLoading] = useState(true);
   const [handledResult, setHandledResult] = useState(false);
 
-  // 🔹 Normalize params (VERY IMPORTANT)
-  const params = useLocalSearchParams<any>();
+  const params = useLocalSearchParams<BillDeskParams>();
 
-  const mercid = Array.isArray(params.mercid)
-    ? params.mercid[0]
-    : params.mercid;
+  const mercid = getParam(params.mercid);
+  const bdorderid = getParam(params.bdorderid);
+  const rdata = getParam(params.rdata);
+  const redirectUrl = getParam(params.redirectUrl);
 
-  const bdorderid = Array.isArray(params.bdorderid)
-    ? params.bdorderid[0]
-    : params.bdorderid;
+  const isValidParams = Boolean(
+    mercid && bdorderid && rdata && redirectUrl
+  );
 
-  const rdata = Array.isArray(params.rdata)
-    ? params.rdata[0]
-    : params.rdata;
-
-  const redirectUrl = Array.isArray(params.redirectUrl)
-    ? params.redirectUrl[0]
-    : params.redirectUrl;
-
-  /* 🔒 Validate params */
+  // Validate payment parameters
   useEffect(() => {
-    if (!mercid || !bdorderid || !rdata || !redirectUrl) {
-      Alert.alert("Payment Error", "Invalid BillDesk data");
-      router.back();
+    if (!isValidParams) {
+      Alert.alert(
+        "Payment Error",
+        "Invalid BillDesk payment data",
+        [
+          {
+            text: "OK",
+            onPress: () => router.back(),
+          },
+        ]
+      );
     }
-  }, [mercid, bdorderid, rdata, redirectUrl]);
+  }, [isValidParams, router]);
 
-  /* 🚫 Disable Android back button */
+  // Disable Android hardware back button during payment
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    const sub = BackHandler.addEventListener(
+
+    const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => true
     );
-    return () => sub.remove();
+
+    return () => subscription.remove();
   }, []);
 
-  /* 🔥 Auto-submit BillDesk POST (escaped) */
+  // Validate redirect URL
+  const isValidRedirectUrl = (() => {
+    try {
+      const parsedUrl = new URL(redirectUrl);
+      return parsedUrl.protocol === "https:";
+    } catch {
+      return false;
+    }
+  })();
+
+  // Prepare BillDesk POST HTML
   const postHTML = `
     <!DOCTYPE html>
     <html>
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1.0"
+        />
       </head>
-      <body onload="document.forms[0].submit()">
-        <form method="POST" action="${redirectUrl}">
-          <input type="hidden" name="mercid" value="${mercid}" />
-          <input type="hidden" name="bdorderid" value="${bdorderid}" />
-          <input type="hidden" name="rdata" value="${encodeURIComponent(
-            rdata
-          )}" />
+
+      <body onload="document.getElementById('billdeskForm').submit()">
+        <form
+          id="billdeskForm"
+          method="POST"
+          action="${escapeHtml(redirectUrl)}"
+        >
+          <input
+            type="hidden"
+            name="mercid"
+            value="${escapeHtml(mercid)}"
+          />
+
+          <input
+            type="hidden"
+            name="bdorderid"
+            value="${escapeHtml(bdorderid)}"
+          />
+
+          <input
+            type="hidden"
+            name="rdata"
+            value="${escapeHtml(rdata)}"
+          />
         </form>
       </body>
     </html>
   `;
 
-  const handleNavigation = (url?: string) => {
+  // Handle payment navigation
+  const handleNavigation = (url: string) => {
     if (!url || handledResult) return;
 
-    console.log("🔁 BillDesk URL:", url);
+    console.log("BillDesk URL:", url);
 
-    // ✅ Payment finished → backend return URL
-    if (url.includes(RETURN_PATH)) {
-      setHandledResult(true);
-      router.replace("/sellerhome/payment-processing");
+    let parsedUrl: URL;
+
+    try {
+      parsedUrl = new URL(url);
+    } catch {
       return;
     }
 
-    // ❌ Cancel / failure
+    // Payment return URL
+    if (url.includes(RETURN_PATH)) {
+      setHandledResult(true);
+
+      router.replace(
+        "/sellerhome/payment-processing" as Href
+      );
+
+      return;
+    }
+
+    // Failure URL
     if (/cancel|failed|error/i.test(url)) {
       setHandledResult(true);
-      router.replace("/sellerhome/payment-failed");
+
+      router.replace(
+        "/sellerhome/payment-failed" as Href
+      );
     }
   };
+
+  if (!isValidParams || !isValidRedirectUrl) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator
+          size="large"
+          color="#128321"
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       {loading && (
         <View style={styles.loader}>
-          <ActivityIndicator size="large" />
+          <ActivityIndicator
+            size="large"
+            color="#128321"
+          />
         </View>
       )}
 
       <WebView
         ref={webViewRef}
-        originWhitelist={["*"]}
-        source={{ html: postHTML }}
+        originWhitelist={["https://*", "http://*"]}
+        source={{
+          html: postHTML,
+          baseUrl: redirectUrl,
+        }}
         javaScriptEnabled
         domStorageEnabled
         incognito
         cacheEnabled={false}
+        onLoadStart={() => setLoading(true)}
         onLoadEnd={() => setLoading(false)}
-        onShouldStartLoadWithRequest={(req) => {
-          handleNavigation(req.url);
+        onShouldStartLoadWithRequest={(request) => {
+          handleNavigation(request.url);
           return true;
         }}
-        onError={() => {
+        onError={(event) => {
+          console.log(
+            "BillDesk WebView Error:",
+            event.nativeEvent.description
+          );
+
+          if (handledResult) return;
+
+          setHandledResult(true);
+
           Alert.alert(
             "Payment Error",
-            "Unable to load BillDesk payment page"
+            "Unable to load BillDesk payment page",
+            [
+              {
+                text: "OK",
+                onPress: () => router.back(),
+              },
+            ]
           );
-          router.back();
         }}
       />
     </View>
@@ -130,12 +240,14 @@ export default function BillDeskScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: "#FFFFFF",
   },
+
   loader: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: "#FFFFFF",
+    zIndex: 10,
   },
 });

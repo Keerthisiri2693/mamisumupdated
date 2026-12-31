@@ -47,6 +47,7 @@ export default function CustomerReviewOrdersScreen() {
   const [reviewTitle, setReviewTitle] = useState("");
   const [reviewDescription, setReviewDescription] = useState("");
   const [reviewedProductIds, setReviewedProductIds] = useState<string[]>([]);
+  const [reviews, setReviews] = useState<any[]>([]);
 
   useEffect(() => {
     fetchOrders();
@@ -97,9 +98,15 @@ export default function CustomerReviewOrdersScreen() {
       );
 
       const json = await res.json();
-      const ids = Array.isArray(json)
-        ? json.map((r: any) => r.productId).filter(Boolean)
-        : [];
+      const reviewList = Array.isArray(json) ? json : [];
+
+      // Keep the complete review data so it can be displayed under each order.
+      setReviews(reviewList);
+
+      const ids = reviewList
+        .map((r: any) => r.productId)
+        .filter((id: any) => id !== null && id !== undefined)
+        .map((id: any) => String(id));
 
       setReviewedProductIds(ids);
     } catch (e) {
@@ -184,48 +191,112 @@ export default function CustomerReviewOrdersScreen() {
           keyExtractor={(i) => i.id}
           contentContainerStyle={{ padding: 16 }}
           renderItem={({ item }) => {
-            const isOrderReviewed = item.items.every((p: any) =>
-              reviewedProductIds.includes(p.productId)
-            );
+            const orderItems = Array.isArray(item.items) ? item.items : [];
+            const isOrderReviewed =
+              orderItems.length > 0 &&
+              orderItems.every((p: any) =>
+                reviewedProductIds.includes(String(p.productId))
+              );
 
             return (
-              <TouchableOpacity
-                style={[
-                  styles.orderCard,
-                  isOrderReviewed && { opacity: 0.6 },
-                ]}
-                disabled={isOrderReviewed}
-                onPress={() => {
-                  if (isOrderReviewed) return;
-                  setSelectedProducts(item.items);
-                  setSelectedProduct(null);
-                  setReviewModalVisible(true);
-                }}
-              >
-                <Text style={styles.orderNo}>{item.orderNo}</Text>
-                <Text style={styles.metaText}>
-                  {item.items.length} items • ₹{item.totalBillAmount}
-                </Text>
-                <Text style={styles.dateText}>
-                  {formatDateTime(item.createdAt)}
-                </Text>
+              <View style={styles.orderCard}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    const productsToReview = orderItems.filter(
+                      (p: any) =>
+                        !reviewedProductIds.includes(String(p.productId))
+                    );
 
-                <View style={styles.reviewHint}>
-                  <MaterialCommunityIcons
-                    name={isOrderReviewed ? "check-circle" : "star-outline"}
-                    size={16}
-                    color={isOrderReviewed ? COLORS.delivered : COLORS.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.reviewHintText,
-                      isOrderReviewed && { color: COLORS.delivered },
-                    ]}
-                  >
-                    {isOrderReviewed ? "Reviewed" : "Tap to write a review"}
+                    if (productsToReview.length === 0) return;
+
+                    setSelectedProducts(productsToReview);
+                    setSelectedProduct(null);
+                    setReviewModalVisible(true);
+                  }}
+                  disabled={isOrderReviewed}
+                >
+                  <Text style={styles.orderNo}>{item.orderNo}</Text>
+                  <Text style={styles.metaText}>
+                    {orderItems.length} items • ₹{item.totalBillAmount}
                   </Text>
+                  <Text style={styles.dateText}>
+                    {formatDateTime(item.createdAt)}
+                  </Text>
+
+                  <View style={styles.reviewHint}>
+                    <MaterialCommunityIcons
+                      name={isOrderReviewed ? "check-circle" : "star-outline"}
+                      size={16}
+                      color={isOrderReviewed ? COLORS.delivered : COLORS.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.reviewHintText,
+                        isOrderReviewed && { color: COLORS.delivered },
+                      ]}
+                    >
+                      {isOrderReviewed ? "Reviewed" : "Tap to write a review"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {/* Show the saved review for each product, otherwise show No Review. */}
+                <View style={styles.reviewList}>
+                  {orderItems.map((product: any, index: number) => {
+                    const productReview = reviews.find(
+                      (review: any) =>
+                        String(review.productId) === String(product.productId)
+                    );
+
+                    return (
+                      <View
+                        key={`${product.productId ?? index}-review`}
+                        style={styles.reviewItem}
+                      >
+                        <Text style={styles.reviewProduct}>
+                          {product.itemName || product.productName || "Product"}
+                        </Text>
+
+                        {productReview ? (
+                          <View>
+                            <View style={styles.reviewStars}>
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <MaterialCommunityIcons
+                                  key={star}
+                                  name={
+                                    star <= Number(productReview.rating || 0)
+                                      ? "star"
+                                      : "star-outline"
+                                  }
+                                  size={15}
+                                  color={COLORS.star}
+                                />
+                              ))}
+                            </View>
+                            {!!(productReview.reviewTitle || productReview.title) && (
+                              <Text style={styles.savedReviewTitle}>
+                                {productReview.reviewTitle || productReview.title}
+                              </Text>
+                            )}
+                            {!!(
+                              productReview.reviewDescription ||
+                              productReview.description
+                            ) && (
+                              <Text style={styles.savedReviewDescription}>
+                                {productReview.reviewDescription ||
+                                  productReview.description}
+                              </Text>
+                            )}
+                          </View>
+                        ) : (
+                          <Text style={styles.noReviewText}>No Review</Text>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           }}
         />
@@ -242,7 +313,7 @@ export default function CustomerReviewOrdersScreen() {
                 <Text style={styles.selectTitle}>Select product to review</Text>
 
                 {selectedProducts.map((p) => {
-                  const reviewed = reviewedProductIds.includes(p.productId);
+                  const reviewed = reviewedProductIds.includes(String(p.productId));
                   return (
                     <TouchableOpacity
                       key={p.productId}
@@ -346,6 +417,41 @@ const styles = StyleSheet.create({
   dateText: { marginTop: 4, fontSize: 12, color: COLORS.textMuted },
   reviewHint: { flexDirection: "row", alignItems: "center", marginTop: 10 },
   reviewHintText: { marginLeft: 6, fontWeight: "700", color: COLORS.primary },
+  reviewList: {
+    marginTop: 14,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+  },
+  reviewItem: {
+    paddingVertical: 8,
+  },
+  reviewProduct: {
+    color: COLORS.textDark,
+    fontWeight: "800",
+    marginBottom: 4,
+  },
+  reviewStars: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  savedReviewTitle: {
+    color: COLORS.textDark,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  savedReviewDescription: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 3,
+  },
+  noReviewText: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: "600",
+  },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
   modalCard: {
     backgroundColor: "#fff",

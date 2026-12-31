@@ -78,6 +78,29 @@ const LANGUAGE_MAP: Record<string, string> = {
 };
 
 
+
+/** Converts API image values (absolute URL, relative path, or object) to a usable URI. */
+const getProfileImageUri = (profile: any): string | null => {
+  const rawImage =
+    profile?.shopImage ??
+    profile?.shopImageUrl ??
+    profile?.profileImage ??
+    profile?.imageUrl ??
+    profile?.ownerImage;
+
+  const imageValue =
+    typeof rawImage === "string"
+      ? rawImage
+      : rawImage?.uri ?? rawImage?.url ?? rawImage?.path;
+
+  if (typeof imageValue !== "string" || !imageValue.trim()) return null;
+
+  const value = imageValue.trim().replace(/\\/g, "/").replace(/ /g, "%20");
+  if (/^(https?:|data:)/i.test(value)) return value;
+  if (value.startsWith("//")) return `https:${value}`;
+  return `${API_BASE_URL}/${value.replace(/^\/+/, "")}`;
+};
+
 /* ================= REUSABLE ================= */
 
 const Divider = () => <View style={styles.divider} />;
@@ -112,6 +135,7 @@ export default function ShopperSettings() {
   const [token, setToken] = useState<string | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
   const [profile, setProfile] = useState<any>(null);
+  const [profileImageFailed, setProfileImageFailed] = useState(false);
   const [shopClosed, setShopClosed] = useState(false);
 
   const [language, setLanguage] = useState("English");
@@ -170,6 +194,7 @@ export default function ShopperSettings() {
       const data = await res.json();
       if (data?.length) {
         setProfile(data[0]);
+        setProfileImageFailed(false);
         setShopId(data[0].id);
         setShopClosed(data[0].shopOpenClose);
         setEmail(data[0].emailId);
@@ -307,14 +332,27 @@ const changeLanguage = async (label: string) => {
         {/* PROFILE */}
         {profile && (
           <View style={styles.profileCard}>
-            <Image
-              source={
-                profile.shopImage
-                  ? { uri: profile.shopImage }
-                  : require("../../assets/images/account_icon.jpg")
-              }
-              style={styles.avatar}
-            />
+            <View style={styles.avatarWrap}>
+              {getProfileImageUri(profile) && !profileImageFailed ? (
+                <Image
+                  source={{ uri: getProfileImageUri(profile)! }}
+                  style={styles.avatar}
+                  resizeMode="cover"
+                  onError={(error) => {
+                    console.warn(
+                      "Shop profile image failed to load:",
+                      getProfileImageUri(profile),
+                      error.nativeEvent?.error
+                    );
+                    setProfileImageFailed(true);
+                  }}
+                />
+              ) : (
+                <View style={styles.avatarFallback}>
+                  <MaterialCommunityIcons name="store" size={34} color={COLORS.primary} />
+                </View>
+              )}
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{profile.ownerName}</Text>
               <Text style={styles.meta}>{profile.emailId}</Text>
@@ -408,43 +446,74 @@ const styles = StyleSheet.create({
 
   header: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    elevation: 3,
   },
 
-  headerTitle: { color: "#FFF", fontSize: 18, fontWeight: "800" },
+  headerTitle: { color: "#FFF", fontSize: 18, fontWeight: "800", letterSpacing: 0.2 },
 
-  container: { padding: 16, paddingBottom: 100 },
+  container: { paddingHorizontal: 15, paddingTop: 16, paddingBottom: 100 },
 
   profileCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 16,
-    gap: 12,
+    padding: 14,
+    borderRadius: 18,
+    marginBottom: 22,
+    gap: 13,
+    borderWidth: 1,
+    borderColor: "#E8F1EA",
+    elevation: 2,
+    shadowColor: "#163D22",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
 
-  avatar: { width: 72, height: 72, borderRadius: 36 },
+  avatarWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    overflow: "hidden",
+    backgroundColor: "#EAF6EC",
+    borderWidth: 1,
+    borderColor: "#D7EBDD",
+  },
 
-  name: { fontWeight: "800", fontSize: 16, color: COLORS.text },
+  avatar: { width: "100%", height: "100%", borderRadius: 34 },
 
-  meta: { color: COLORS.muted, fontSize: 13 },
+  avatarFallback: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EAF6EC",
+  },
+
+  name: { fontWeight: "800", fontSize: 16, color: COLORS.text, marginBottom: 3 },
+
+  meta: { color: COLORS.muted, fontSize: 12, marginTop: 2 },
 
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: "#E8F1EA",
+    elevation: 1,
   },
 
   section: {
     fontWeight: "800",
     color: COLORS.text,
-    marginBottom: 8,
+    fontSize: 15,
+    marginBottom: 9,
+    marginLeft: 2,
   },
 
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -457,18 +526,18 @@ const styles = StyleSheet.create({
 
   cardTitle: { fontWeight: "700", color: COLORS.text },
 
-  settingRow: { marginBottom: 8 },
+  settingRow: { marginBottom: 8, paddingVertical: 4 },
 
-  settingLabel: { fontWeight: "600", color: COLORS.text },
+  settingLabel: { fontWeight: "700", color: COLORS.text, fontSize: 14 },
 
   actionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 14,
   },
 
-  actionText: { fontWeight: "600", color: COLORS.text },
+  actionText: { fontWeight: "600", color: COLORS.text, fontSize: 14 },
 
   divider: {
     height: 1,
@@ -480,7 +549,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
     backgroundColor: COLORS.card,
     borderRadius: 14,
-    padding: 14,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: "#F3DADA",
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",

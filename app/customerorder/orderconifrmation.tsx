@@ -168,6 +168,7 @@ export default function OrderConfirmationScreen() {
     return (
       <View style={styles.loader}>
         <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Loading your order...</Text>
       </View>
     );
   }
@@ -175,107 +176,117 @@ export default function OrderConfirmationScreen() {
   if (!order || error) {
     return (
       <View style={styles.loader}>
-        <Text>{error || "Order not found"}</Text>
+        <View style={styles.errorIcon}>
+          <MaterialCommunityIcons name="alert-circle-outline" size={38} color={COLORS.primary} />
+        </View>
+        <Text style={styles.errorTitle}>{error || "Order not found"}</Text>
+        <TouchableOpacity style={styles.confirmBtn} onPress={() => router.replace("/customerhome/customerhome")}>
+          <Text style={styles.confirmText}>Go to Home</Text>
+        </TouchableOpacity>
       </View>
     );
   }
+
+  const items = Array.isArray(order.items) ? order.items : [];
+  const status = order.orderStatus || "Pending";
 
   return (
     <View style={styles.safe}>
       <StatusBar style="dark" backgroundColor={COLORS.bg} />
 
-      {/* HEADER */}
-      <SafeAreaView edges={["top"]}>
+      <SafeAreaView edges={["top"]} style={styles.headerSafe}>
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.replace("/customerhome/customerhome")}
-          >
-            <MaterialCommunityIcons name="arrow-left" size={26} />
+          <TouchableOpacity style={styles.backButton} onPress={() => router.replace("/customerhome/customerhome")}>
+            <MaterialCommunityIcons name="arrow-left" size={23} color={COLORS.textDark} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Order Confirmation</Text>
-          <View style={{ width: 26 }} />
+          <Text style={styles.headerTitle}>Order Details</Text>
+          <View style={styles.headerSpacer} />
         </View>
       </SafeAreaView>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
-        {/* SUCCESS */}
-        <View style={styles.cardCenter}>
-          <MaterialCommunityIcons
-            name="check-circle"
-            size={64}
-            color={COLORS.primary}
-          />
-          <Text style={styles.success}>Order Placed Successfully</Text>
-          <Text style={styles.orderNo}>Order No: {order.orderNo}</Text>
-        </View>
-
-        {/* ITEMS */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Items</Text>
-
-          {order.items.map((item, index) => (
-            <View key={index} style={{ marginBottom: 18 }}>
-              <Text style={styles.itemText}>
-  {(() => {
-    const qty = Number(item.quantity);
-    const unit = (item.unit || "").toLowerCase();
-
-    if (unit === "g" && qty >= 1000) {
-      return `${item.itemName} (${(qty / 1000).toFixed(2)} kg) – ₹${item.price}`;
-    }
-
-    return `${item.itemName} (${qty} ${item.unit}) – ₹${item.price}`;
-  })()}
-</Text>
-
-
-              {item.voiceMessageUrl && (
-                <TouchableOpacity
-                  style={styles.voiceBtn}
-                  onPress={() =>
-                    togglePlayVoice(index, item.voiceMessageUrl!)
-                  }
-                >
-                  <MaterialCommunityIcons
-                    name={
-                      playingIndex === index && isPlaying
-                        ? "pause-circle"
-                        : "play-circle"
-                    }
-                    size={20}
-                    color={COLORS.primary}
-                  />
-                  <Text style={styles.voiceText}>Play voice note</Text>
-                </TouchableOpacity>
-              )}
-
-             
-            </View>
-          ))}
-        </View>
-
-        {/* 💰 BILL SUMMARY */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Bill Summary</Text>
-          <View style={styles.billRow}>
-            <Text style={styles.billLabel}>Total Payable</Text>
-            <Text style={styles.billAmount}>
-              ₹{order.totalBillAmount}
-            </Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.successCard}>
+          <View style={styles.successIconWrap}>
+            <MaterialCommunityIcons name="check" size={38} color="#FFFFFF" />
           </View>
+          <Text style={styles.successTitle}>Order placed!</Text>
+          <Text style={styles.successSubtitle}>Thank you. Your order has been received successfully.</Text>
+          <View style={styles.orderNumberPill}>
+            <MaterialCommunityIcons name="receipt-text-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.orderNumberText}>{order.orderNo || order.id}</Text>
+          </View>
+          <View style={styles.statusPill}>
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>{status}</Text>
+          </View>
+        </View>
+
+        <View style={styles.sectionHeadingRow}>
+          <Text style={styles.sectionHeading}>Order summary</Text>
+          <Text style={styles.itemCount}>{items.length} {items.length === 1 ? "item" : "items"}</Text>
+        </View>
+
+        <View style={styles.card}>
+          {items.length === 0 ? (
+            <Text style={styles.emptyItemsText}>No item details are available for this order.</Text>
+          ) : items.map((item, index) => {
+            const qty = Number(item.quantity) || 0;
+            const unit = (item.unit || "").toLowerCase();
+            const quantityLabel = unit === "g" && qty >= 1000
+              ? `${(qty / 1000).toFixed(2)} kg`
+              : `${qty} ${item.unit || ""}`.trim();
+            return (
+              <View key={`${item.productId || item.itemName}-${index}`} style={[styles.productRow, index > 0 && styles.productDivider]}>
+                <View style={styles.productIconWrap}>
+                  <MaterialCommunityIcons name="food-apple-outline" size={24} color={COLORS.primary} />
+                </View>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productName} numberOfLines={2}>{item.itemName || "Product"}</Text>
+                  <Text style={styles.productMeta}>Qty: {quantityLabel}</Text>
+                  {item.voiceMessageUrl ? (
+                    <TouchableOpacity style={styles.voiceBtn} onPress={() => togglePlayVoice(index, item.voiceMessageUrl!)}>
+                      <MaterialCommunityIcons name={playingIndex === index && isPlaying ? "pause-circle" : "play-circle"} size={19} color={COLORS.primary} />
+                      <Text style={styles.voiceText}>{playingIndex === index && isPlaying ? "Pause voice note" : "Play voice note"}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                <Text style={styles.productPrice}>₹{Number(item.price || 0).toFixed(2)}</Text>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.billHeadingRow}>
+            <View style={styles.billIconWrap}>
+              <MaterialCommunityIcons name="receipt-text-outline" size={20} color={COLORS.primary} />
+            </View>
+            <Text style={styles.sectionHeading}>Payment summary</Text>
+          </View>
+          <View style={styles.billRow}>
+            <Text style={styles.billLabel}>Items total</Text>
+            <Text style={styles.billValue}>₹{Number(order.totalBillAmount || 0).toFixed(2)}</Text>
+          </View>
+          <View style={styles.billDashedDivider} />
+          <View style={styles.totalRow}>
+            <View>
+              <Text style={styles.totalLabel}>Total payable</Text>
+              <Text style={styles.inclusiveText}>Amount for this order</Text>
+            </View>
+            <Text style={styles.billAmount}>₹{Number(order.totalBillAmount || 0).toFixed(2)}</Text>
+          </View>
+        </View>
+
+        <View style={styles.helpCard}>
+          <MaterialCommunityIcons name="information-outline" size={20} color={COLORS.primary} />
+          <Text style={styles.helpText}>You can check your order status anytime from the Orders section.</Text>
         </View>
       </ScrollView>
 
-      {/* FOOTER */}
-      <SafeAreaView
-        edges={["bottom"]}
-        style={[styles.footer, { paddingBottom: insets.bottom || 10 }]}
-      >
-        <TouchableOpacity
-          style={styles.confirmBtn}
-          onPress={() => router.replace("/customerhome/customerhome")}
-        >
-          <Text style={styles.confirmText}>Go to Home</Text>
+      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+        <TouchableOpacity style={styles.confirmBtn} activeOpacity={0.85} onPress={() => router.replace("/customerhome/customerhome")}>
+          <Text style={styles.confirmText}>Continue Shopping</Text>
+          <MaterialCommunityIcons name="arrow-right" size={19} color="#FFFFFF" />
         </TouchableOpacity>
       </SafeAreaView>
     </View>
@@ -285,94 +296,52 @@ export default function OrderConfirmationScreen() {
 /* 🎨 STYLES */
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    height: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-  },
-  headerTitle: { fontSize: 18, fontWeight: "800" },
-  loader: { flex: 1, alignItems: "center", justifyContent: "center" },
-
-  cardCenter: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 24,
-    alignItems: "center",
-    marginBottom: 16,
-  },
-
-  success: { fontSize: 18, fontWeight: "900", marginTop: 10 },
-  orderNo: { color: COLORS.textMuted, marginTop: 4 },
-
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
-  },
-
-  cardTitle: { fontWeight: "800", marginBottom: 12 },
-  itemText: { fontWeight: "700", marginBottom: 6 },
-
-  voiceBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 6,
-  },
-
-  voiceText: { marginLeft: 6 },
-
-  ratingRow: { flexDirection: "row", marginVertical: 6 },
-
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 6,
-  },
-
-  submitBtn: {
-    backgroundColor: COLORS.primary,
-    marginTop: 8,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-
-  submitText: { color: "#fff", fontWeight: "800" },
-  thankYou: { color: COLORS.primary, marginTop: 6, fontWeight: "800" },
-
-  billRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 4,
-  },
-
-  billLabel: { fontSize: 14, color: COLORS.textMuted },
-  billAmount: { fontSize: 18, fontWeight: "900", color: COLORS.textDark },
-
-  footer: {
-    backgroundColor: "#fff",
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8, // 👈 reduced height
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  confirmBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 36,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-
-  confirmText: { color: "#fff", fontWeight: "900" },
-
-  
+  headerSafe: { backgroundColor: COLORS.bg },
+  header: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18 },
+  backButton: { width: 40, height: 40, borderRadius: 14, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.border },
+  headerTitle: { fontSize: 18, fontWeight: "900", color: COLORS.textDark },
+  headerSpacer: { width: 40 },
+  loader: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg, padding: 24 },
+  loadingText: { color: COLORS.textMuted, marginTop: 12, fontSize: 13, fontWeight: "600" },
+  errorIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#E5F2E8", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  errorTitle: { color: COLORS.textDark, fontSize: 16, fontWeight: "800", marginBottom: 20, textAlign: "center" },
+  scrollContent: { padding: 16, paddingBottom: 28 },
+  successCard: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 23, alignItems: "center", marginBottom: 22, borderWidth: 1, borderColor: COLORS.border, shadowColor: "#173D2A", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3 },
+  successIconWrap: { width: 76, height: 76, borderRadius: 38, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center", marginBottom: 13 },
+  successTitle: { color: COLORS.textDark, fontSize: 23, fontWeight: "900" },
+  successSubtitle: { color: COLORS.textMuted, fontSize: 13, textAlign: "center", lineHeight: 19, marginTop: 6, maxWidth: 270 },
+  orderNumberPill: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: "#EDF7EF", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 12, marginTop: 17 },
+  orderNumberText: { color: COLORS.textDark, fontSize: 12, fontWeight: "800" },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: "#FFF7E8", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, marginTop: 12 },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#D99A24" },
+  statusText: { color: "#9A6711", fontSize: 11, fontWeight: "800" },
+  sectionHeadingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, paddingHorizontal: 2 },
+  sectionHeading: { color: COLORS.textDark, fontSize: 16, fontWeight: "900" },
+  itemCount: { color: COLORS.textMuted, fontSize: 12, fontWeight: "700" },
+  card: { backgroundColor: COLORS.card, borderRadius: 19, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: "#E2EEE5", shadowColor: "#173D2A", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 2 },
+  productRow: { flexDirection: "row", alignItems: "center", paddingVertical: 5 },
+  productDivider: { borderTopWidth: 1, borderTopColor: "#EDF3EE", paddingTop: 15, marginTop: 10 },
+  productIconWrap: { width: 48, height: 48, borderRadius: 14, backgroundColor: "#EDF7EF", alignItems: "center", justifyContent: "center", marginRight: 12 },
+  productInfo: { flex: 1, paddingRight: 8 },
+  productName: { color: COLORS.textDark, fontSize: 14, fontWeight: "800", lineHeight: 19 },
+  productMeta: { color: COLORS.textMuted, fontSize: 12, fontWeight: "600", marginTop: 5 },
+  productPrice: { color: COLORS.primary, fontSize: 14, fontWeight: "900" },
+  emptyItemsText: { color: COLORS.textMuted, fontSize: 13, paddingVertical: 8 },
+  voiceBtn: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 7, backgroundColor: "#EDF7EF", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 9 },
+  voiceText: { color: COLORS.primary, fontSize: 11, fontWeight: "700" },
+  billHeadingRow: { flexDirection: "row", alignItems: "center", gap: 9, marginBottom: 15 },
+  billIconWrap: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EDF7EF", alignItems: "center", justifyContent: "center" },
+  billRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  billLabel: { color: COLORS.textMuted, fontSize: 13, fontWeight: "600" },
+  billValue: { color: COLORS.textDark, fontSize: 14, fontWeight: "700" },
+  billDashedDivider: { borderTopWidth: 1, borderColor: COLORS.border, borderStyle: "dashed", marginVertical: 14 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  totalLabel: { color: COLORS.textDark, fontSize: 14, fontWeight: "900" },
+  inclusiveText: { color: COLORS.textMuted, fontSize: 10, marginTop: 3 },
+  billAmount: { color: COLORS.primary, fontSize: 22, fontWeight: "900" },
+  helpCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#EAF5ED", padding: 14, borderRadius: 15, marginBottom: 8 },
+  helpText: { flex: 1, color: COLORS.textDark, fontSize: 12, lineHeight: 18, fontWeight: "600" },
+  footer: { backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: COLORS.border, paddingHorizontal: 16, paddingTop: 12 },
+  confirmBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 22, paddingVertical: 15, borderRadius: 15, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.18, shadowRadius: 7, elevation: 3 },
+  confirmText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
 });

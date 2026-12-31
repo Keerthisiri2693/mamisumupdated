@@ -29,6 +29,7 @@ const SCREEN_WIDTH = Dimensions.get("window").width;
 /* ================= COLORS ================= */
 const COLORS = {
   primary: "#128321",
+  primaryDark: "#0B6419",
   bg: "#F3FAF6",
   card: "#FFFFFF",
   textDark: "#0F2A1D",
@@ -413,258 +414,410 @@ const exportPDF = async () => {
   /* ================= UI ================= */
   return (
     <SafeAreaView style={styles.safe} edges={["bottom"]}>
-      <StatusBar style="light" backgroundColor={COLORS.primary} />
+      <StatusBar style="light" backgroundColor={COLORS.primaryDark} />
 
-      {/* HEADER */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color="#FFF" />
-        </TouchableOpacity>
-        <View>
-          <Text style={styles.headerTitle}>Sales Report</Text>
-          <Text style={styles.headerSub}>Business Analytics</Text>
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.headerTop}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.headerAction}>
+            <MaterialCommunityIcons name="arrow-left" size={23} color="#FFF" />
+          </TouchableOpacity>
+
+          <View style={styles.headerTitles}>
+            <Text style={styles.headerTitle}>Sales Report</Text>
+            <Text style={styles.headerSubtitle}>Track your shop performance</Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={() => setShowShopModal(true)}
+            style={styles.headerAction}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="storefront-outline" size={22} color="#FFF" />
+          </TouchableOpacity>
         </View>
-       <TouchableOpacity
-  onPress={() => setShowShopModal(true)}
-  style={styles.headerIconBtn}
->
-  <MaterialCommunityIcons
-    name="storefront-outline"
-    size={22}
-    color="#FFF"
-  />
-</TouchableOpacity>
 
+        {!!shopName && (
+          <TouchableOpacity
+            style={styles.activeShop}
+            onPress={() => setShowShopModal(true)}
+            activeOpacity={0.85}
+          >
+            <MaterialCommunityIcons name="storefront" size={16} color="#FFF" />
+            <Text style={styles.activeShopText} numberOfLines={1}>{shopName}</Text>
+            <MaterialCommunityIcons name="chevron-down" size={17} color="#FFF" />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* KPI */}
-      <View style={styles.kpiRow}>
-        <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>Orders</Text>
-          <Text style={styles.kpiValue}>{sales.length}</Text>
-        </View>
-        <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>Revenue</Text>
-          <Text style={styles.kpiValue}>₹{totalAmount.toFixed(2)}</Text>
-        </View>
-      </View>
+      <FlatList
+        data={sortedSales}
+        keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        renderItem={({ item }) => {
+          const expanded = expandedOrderId === item.id;
+          const orderDate = parseISO(item.createdAt);
+          const dateValid = !Number.isNaN(orderDate.getTime());
 
-      {/* FILTER */}
-      <View style={styles.filterBar}>
-        <TouchableOpacity
-          style={styles.filterChip}
-          onPress={() => setFilterModal(true)}
-        >
-          <MaterialCommunityIcons
-            name="calendar-range"
-            size={16}
-            color={COLORS.primary}
-          />
-          <Text style={styles.filterChipText}>
-            {filterType ? filterType.toUpperCase() : "FILTER"}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* CHART */}
-      {monthlyChartData.labels.length > 0 && (
-        <View style={styles.chartCard}>
-       <BarChart
-  data={monthlyChartData}
-  width={SCREEN_WIDTH - 64}
-  height={220}
-  fromZero
-  yAxisLabel="₹"
-  yAxisSuffix=""          // ✅ REQUIRED for TypeScript
-  withInnerLines={false}  // ✅ removes dotted lines
-  chartConfig={{
-    backgroundGradientFrom: "#fff",
-    backgroundGradientTo: "#fff",
-    decimalPlaces: 0,
-    color: () => COLORS.primary,
-    labelColor: () => COLORS.textMuted,
-    propsForBackgroundLines: {
-      strokeDasharray: "",
-    },
-  }}
-  style={{ borderRadius: 16 }}
-/>
-
-
-        </View>
-      )}
-
-      {/* LIST */}
-      {loading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={sortedSales}
-          keyExtractor={i => i.id}
-          contentContainerStyle={{ paddingBottom: 40 }}
-          renderItem={({ item }) => {
-            const expanded = expandedOrderId === item.id;
-            return (
+          return (
+            <View style={styles.orderCard}>
               <Pressable
-                onPress={() =>
-                  setExpandedOrderId(expanded ? null : item.id)
-                }
-                style={[
-                  styles.orderCard,
-                  expanded && styles.orderCardExpanded,
-                ]}
+                onPress={() => setExpandedOrderId(expanded ? null : item.id)}
+                style={styles.orderMain}
               >
-                <View style={styles.orderTopRow}>
-                  <View>
-                    <Text style={styles.orderNo}>#{item.orderNo}</Text>
-                    <Text style={styles.orderDate}>
-                      {format(parseISO(item.createdAt), "dd MMM yyyy")}
-                    </Text>
-                  </View>
+                <View style={styles.orderIcon}>
+                  <MaterialCommunityIcons name="receipt-text-outline" size={21} color={COLORS.primary} />
+                </View>
 
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text style={styles.orderAmount}>
-                      ₹{Number(item.totalBillAmount).toFixed(2)}
+                <View style={styles.orderInfo}>
+                  <Text style={styles.orderNo}>Order #{item.orderNo || item.id}</Text>
+                  <Text style={styles.orderDate}>
+                    {dateValid ? format(orderDate, "dd MMM yyyy • hh:mm a") : "Date unavailable"}
+                  </Text>
+                  {!!item.customerName && (
+                    <Text style={styles.customerName} numberOfLines={1}>
+                      <MaterialCommunityIcons name="account-outline" size={13} color={COLORS.textMuted} />{" "}
+                      {item.customerName}
                     </Text>
+                  )}
+                </View>
+
+                <View style={styles.orderRight}>
+                  <Text style={styles.orderAmount}>
+                    ₹{(Number(item.totalBillAmount) || 0).toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </Text>
+                  <View style={styles.orderExpandHint}>
+                    <Text style={styles.expandHintText}>{expanded ? "Less" : "Details"}</Text>
                     <MaterialCommunityIcons
                       name={expanded ? "chevron-up" : "chevron-down"}
-                      size={20}
+                      size={16}
                       color={COLORS.textMuted}
                     />
                   </View>
                 </View>
-
-                {expanded && (
-                  <View style={styles.orderExpand}>
-                    <TouchableOpacity
-                      style={styles.viewBtn}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/sellerhome/salesorderdetails",
-                          params: { orderId: item.id },
-                        })
-                      }
-                    >
-                      <Text style={styles.viewBtnText}>View Details</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
               </Pressable>
-            );
+
+              {expanded && (
+                <View style={styles.expandedContent}>
+                  <View style={styles.expandedDivider} />
+                  <View style={styles.expandedMeta}>
+                    <Text style={styles.metaLabel}>Order amount</Text>
+                    <Text style={styles.metaValue}>
+                      ₹{(Number(item.totalBillAmount) || 0).toFixed(2)}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.viewDetailsButton}
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/sellerhome/salesorderdetails",
+                        params: { orderId: item.id },
+                      })
+                    }
+                  >
+                    <Text style={styles.viewDetailsText}>View order details</Text>
+                    <MaterialCommunityIcons name="arrow-right" size={17} color="#FFF" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          );
+        }}
+        ListHeaderComponent={
+          <>
+            <View style={styles.sectionHeading}>
+              <View>
+                <Text style={styles.sectionTitle}>Business overview</Text>
+                <Text style={styles.sectionSubtitle}>Your sales at a glance</Text>
+              </View>
+              <View style={styles.reportBadge}>
+                <MaterialCommunityIcons name="chart-box-outline" size={14} color={COLORS.primary} />
+                <Text style={styles.reportBadgeText}>REPORT</Text>
+              </View>
+            </View>
+
+            <View style={styles.kpiRow}>
+              <View style={[styles.kpiCard, styles.ordersCard]}>
+                <View style={styles.kpiTopRow}>
+                  <View style={styles.kpiIcon}>
+                    <MaterialCommunityIcons name="receipt-text-check-outline" size={20} color={COLORS.primary} />
+                  </View>
+                  <Text style={styles.kpiCaption}>ORDERS</Text>
+                </View>
+                <Text style={styles.kpiValue}>{sales.length}</Text>
+                <Text style={styles.kpiFootnote}>Orders in selected period</Text>
+              </View>
+
+              <View style={[styles.kpiCard, styles.revenueCard]}>
+                <View style={styles.kpiTopRow}>
+                  <View style={styles.kpiIcon}>
+                    <MaterialCommunityIcons name="currency-inr" size={20} color={COLORS.primary} />
+                  </View>
+                  <Text style={styles.kpiCaption}>REVENUE</Text>
+                </View>
+                <Text style={styles.revenueValue} numberOfLines={1} adjustsFontSizeToFit>
+                  ₹{totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                </Text>
+                <Text style={styles.kpiFootnote}>Total sales value</Text>
+              </View>
+            </View>
+
+            <View style={styles.filterSection}>
+              <View>
+                <Text style={styles.sectionTitle}>Sales activity</Text>
+                <Text style={styles.sectionSubtitle}>
+                  {filterType ? `Filtered by ${filterType === "Last7days" ? "last 7 days" : filterType}` : "All recorded transactions"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.filterButton, filterType && styles.filterButtonActive]}
+                onPress={() => setFilterModal(true)}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons name="tune-variant" size={17} color={COLORS.primary} />
+                <Text style={styles.filterButtonText}>Filter</Text>
+                <MaterialCommunityIcons name="chevron-down" size={16} color={COLORS.primary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.chartCard}>
+              <View style={styles.chartHeader}>
+                <View>
+                  <Text style={styles.cardTitle}>Monthly revenue</Text>
+                  <Text style={styles.cardSubtitle}>Based on the selected sales</Text>
+                </View>
+                <View style={styles.chartIcon}>
+                  <MaterialCommunityIcons name="chart-bar" size={19} color={COLORS.primary} />
+                </View>
+              </View>
+              {monthlyChartData.labels.length > 0 ? (
+                <BarChart
+                  data={monthlyChartData}
+                  width={SCREEN_WIDTH - 64}
+                  height={205}
+                  fromZero
+                  yAxisLabel="₹"
+                  yAxisSuffix=""
+                  withInnerLines={false}
+                  chartConfig={{
+                    backgroundGradientFrom: "#FFFFFF",
+                    backgroundGradientTo: "#FFFFFF",
+                    decimalPlaces: 0,
+                    color: (opacity = 1) => `rgba(18, 131, 33, ${opacity})`,
+                    labelColor: () => COLORS.textMuted,
+                    barPercentage: 0.55,
+                    propsForLabels: { fontSize: 10, fontWeight: "600" },
+                    propsForBackgroundLines: { stroke: COLORS.border, strokeDasharray: "4 5" },
+                  }}
+                  style={styles.chart}
+                />
+              ) : (
+                <View style={styles.chartEmpty}>
+                  <MaterialCommunityIcons name="chart-box-outline" size={34} color="#A6B9AC" />
+                  <Text style={styles.chartEmptyTitle}>No chart data available</Text>
+                  <Text style={styles.chartEmptyText}>Sales will appear here when transactions are recorded.</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.ordersHeading}>
+              <View>
+                <Text style={styles.sectionTitle}>Recent transactions</Text>
+                <Text style={styles.sectionSubtitle}>Tap an order to view more information</Text>
+              </View>
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{sortedSales.length}</Text>
+              </View>
+            </View>
+
+            {loading && (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator color={COLORS.primary} />
+                <Text style={styles.loadingText}>Loading sales report...</Text>
+              </View>
+            )}
+          </>
+        }
+        ListEmptyComponent={
+          !loading ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIcon}>
+                <MaterialCommunityIcons name="file-chart-outline" size={34} color={COLORS.primary} />
+              </View>
+              <Text style={styles.emptyTitle}>No sales found</Text>
+              <Text style={styles.emptySubtitle}>
+                There are no transactions for this selection. Try another date range or reset the filter.
+              </Text>
+              {!!filterType && (
+                <TouchableOpacity
+                  style={styles.resetEmptyButton}
+                  onPress={() => {
+                    setFilterType(null);
+                    setPickedDate(null);
+                    setSales(allSales);
+                  }}
+                >
+                  <Text style={styles.resetEmptyText}>Clear filter</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : null
+        }
+        ListFooterComponent={
+          <View style={styles.footerArea}>
+            <View style={styles.exportHeading}>
+              <Text style={styles.sectionTitle}>Export report</Text>
+              <Text style={styles.sectionSubtitle}>Share your sales data</Text>
+            </View>
+            <View style={styles.exportRow}>
+              <TouchableOpacity
+                style={styles.exportButton}
+                onPress={exportCSV}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons name="file-delimited-outline" size={19} color={COLORS.primary} />
+                <Text style={styles.exportButtonText}>Export CSV</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.exportButton, styles.pdfButton]}
+                onPress={exportPDF}
+                activeOpacity={0.85}
+              >
+                <MaterialCommunityIcons name="file-pdf-box" size={19} color="#FFFFFF" />
+                <Text style={styles.pdfButtonText}>Export PDF</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ height: 24 }} />
+          </View>
+        }
+      />
+
+      {/* FILTER MODAL */}
+      <Modal
+        visible={filterModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFilterModal(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setFilterModal(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Filter sales report</Text>
+            <Text style={styles.modalSubtitle}>Choose the period you want to review.</Text>
+
+            {[
+              { key: "date", label: "Specific date", icon: "calendar-today" },
+              { key: "month", label: "By month", icon: "calendar-month-outline" },
+              { key: "year", label: "By year", icon: "calendar" },
+            ].map((option) => (
+              <TouchableOpacity
+                key={option.key}
+                style={styles.modalOption}
+                onPress={() => {
+                  setFilterType(option.key as any);
+                  setShowPicker(true);
+                  setFilterModal(false);
+                }}
+              >
+                <View style={styles.modalOptionIcon}>
+                  <MaterialCommunityIcons name={option.icon as any} size={19} color={COLORS.primary} />
+                </View>
+                <Text style={styles.modalOptionText}>{option.label}</Text>
+                <MaterialCommunityIcons name="chevron-right" size={19} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            ))}
+
+            <TouchableOpacity
+              style={styles.modalOption}
+              onPress={() => {
+                setFilterType("Last7days");
+                applyFilter(new Date(), "Last7days");
+                setFilterModal(false);
+              }}
+            >
+              <View style={styles.modalOptionIcon}>
+                <MaterialCommunityIcons name="calendar-week" size={19} color={COLORS.primary} />
+              </View>
+              <Text style={styles.modalOptionText}>Last 7 days</Text>
+              <MaterialCommunityIcons name="chevron-right" size={19} color={COLORS.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.resetFilterButton}
+              onPress={() => {
+                setFilterType(null);
+                setPickedDate(null);
+                setSales(allSales);
+                setFilterModal(false);
+              }}
+            >
+              <MaterialCommunityIcons name="filter-remove-outline" size={17} color={COLORS.primary} />
+              <Text style={styles.resetFilterText}>Reset filters</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {showPicker && (
+        <DateTimePicker
+          value={pickedDate || new Date()}
+          mode="date"
+          display="default"
+          onChange={(_, date) => {
+            setShowPicker(false);
+            if (!date || !filterType || filterType === "Last7days") return;
+            setPickedDate(date);
+            applyFilter(date, filterType);
           }}
         />
       )}
 
-      {/* EXPORT */}
-      <View style={styles.exportRow}>
-        <TouchableOpacity
-          style={[styles.exportBtn, styles.csvBtn]}
-          onPress={exportCSV}
-        >
-          <Text style={styles.exportText}>Export CSV</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.exportBtn, styles.pdfBtn]}
-          onPress={exportPDF}
-        >
-          <Text style={styles.exportText}>Export PDF</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* FILTER MODAL */}
-     <Modal
-  visible={filterModal}
-  transparent
-  animationType="fade"
-  onRequestClose={() => setFilterModal(false)} // ✅ Android fix
->
-  <Pressable
-    style={styles.overlay}
-    onPress={() => setFilterModal(false)} // ✅ close on outside tap
-  >
-    <Pressable style={styles.popup} onPress={() => {}}>
-      <Text style={styles.popupTitle}>Filter By</Text>
-
-      {["date", "month", "year"].map(t => (
-        <TouchableOpacity
-          key={t}
-          style={styles.filterItem}
-          onPress={() => {
-            setFilterType(t as any);
-            setShowPicker(true);     // ✅ open picker
-            setFilterModal(false);   // ✅ close modal
-          }}
-        >
-          <Text style={styles.filterText}>{t.toUpperCase()}</Text>
-        </TouchableOpacity>
-      ))}
-
-      {/* LAST 7 DAYS */}
-      <TouchableOpacity
-        style={styles.filterItem}
-        onPress={() => {
-          setFilterType("Last7days");
-          applyFilter(new Date(), "Last7days");
-          setFilterModal(false);
-        }}
+      {/* SHOP BRANCH MODAL */}
+      <Modal
+        visible={showShopModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowShopModal(false)}
       >
-        <Text style={styles.filterText}>LAST 7 DAYS</Text>
-      </TouchableOpacity>
-
-      {/* RESET */}
-      <TouchableOpacity
-        style={[styles.filterItem, { marginTop: 10 }]}
-        onPress={() => {
-          setFilterType(null);
-          setPickedDate(null);
-          setSales(allSales);
-          setFilterModal(false);
-        }}
-      >
-        <Text style={{ color: "red", fontWeight: "700" }}>RESET</Text>
-      </TouchableOpacity>
-    </Pressable>
-  </Pressable>
-</Modal>
-
-
-    {showPicker && (
-  <DateTimePicker
-    value={pickedDate || new Date()}
-    mode="date" // month & year still use date internally
-    display="default"
-    onChange={(_, date) => {
-      setShowPicker(false);
-      if (!date || !filterType) return;
-
-      setPickedDate(date);
-      applyFilter(date, filterType);
-    }}
-  />
-)}
-
-
-      {/* SHOP MODAL */}
-      <Modal visible={showShopModal} transparent>
-        <View style={styles.overlay}>
-          <View style={styles.popup}>
-            <FlatList
-              data={shops}
-              keyExtractor={i => i.id}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.branchItem}
-                  onPress={() => {
-                    setShopId(item.id);
-                    setShowShopModal(false);
-                  }}
-                >
-                  <Text>{item.shopName}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          </View>
-        </View>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowShopModal(false)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Select shop branch</Text>
+            <Text style={styles.modalSubtitle}>View the sales report for a specific branch.</Text>
+            {shops.map((shop) => (
+              <TouchableOpacity
+                key={shop.id}
+                style={[styles.modalOption, shop.id === shopId && styles.selectedShopOption]}
+                onPress={async () => {
+                  setShopId(shop.id);
+                  setShopName(shop.shopName || "");
+                  const selected = shop as Shop & { shopImage?: string };
+                  setShopLogoUrl(selected.shopImage || "");
+                  await AsyncStorage.multiSet([
+                    ["shopId", shop.id],
+                    ["shopName", shop.shopName || ""],
+                    ["shopImage", selected.shopImage || ""],
+                  ]);
+                  setShowShopModal(false);
+                }}
+              >
+                <View style={styles.modalOptionIcon}>
+                  <MaterialCommunityIcons name="storefront-outline" size={19} color={COLORS.primary} />
+                </View>
+                <Text style={styles.modalOptionText} numberOfLines={1}>{shop.shopName}</Text>
+                {shop.id === shopId ? (
+                  <MaterialCommunityIcons name="check-circle" size={20} color={COLORS.primary} />
+                ) : (
+                  <MaterialCommunityIcons name="chevron-right" size={19} color={COLORS.textMuted} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </Pressable>
+        </Pressable>
       </Modal>
     </SafeAreaView>
   );
@@ -673,123 +826,118 @@ const exportPDF = async () => {
 /* ================= STYLES ================= */
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
-
   header: {
-    backgroundColor: COLORS.primary,
-    flexDirection: "row",
-    justifyContent: "space-between",
+    backgroundColor: COLORS.primaryDark,
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingBottom: 17,
+    borderBottomLeftRadius: 23,
+    borderBottomRightRadius: 23,
   },
-
-  headerTitle: { color: "#FFF", fontSize: 19, fontWeight: "900" },
-  headerSub: { color: "#D1FAE5", fontSize: 12 },
-
-  kpiRow: { flexDirection: "row", gap: 14, padding: 16 },
+  headerTop: { flexDirection: "row", alignItems: "center" },
+  headerAction: {
+    width: 42, height: 42, borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    alignItems: "center", justifyContent: "center",
+  },
+  headerTitles: { flex: 1, marginLeft: 12 },
+  headerTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  headerSubtitle: { color: "#D8EBDD", fontSize: 11, marginTop: 3 },
+  activeShop: {
+    marginTop: 14, alignSelf: "flex-start", maxWidth: "100%",
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: "rgba(255,255,255,0.13)",
+    paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12,
+  },
+  activeShopText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", flexShrink: 1 },
+  listContent: { paddingHorizontal: 16, paddingTop: 20, flexGrow: 1 },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 13 },
+  sectionTitle: { color: COLORS.textDark, fontSize: 16, fontWeight: "900" },
+  sectionSubtitle: { color: COLORS.textMuted, fontSize: 10, marginTop: 4 },
+  reportBadge: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#E8F5EB", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
+  reportBadgeText: { color: COLORS.primary, fontSize: 9, fontWeight: "900", letterSpacing: 0.5 },
+  kpiRow: { flexDirection: "row", gap: 12, marginBottom: 23 },
   kpiCard: {
-    flex: 1,
-    backgroundColor: "#FFF",
-    borderRadius: 20,
-    padding: 20,
+    flex: 1, minHeight: 137, backgroundColor: COLORS.card, borderRadius: 18,
+    padding: 14, borderWidth: 1, borderColor: COLORS.border,
+    shadowColor: "#173326", shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.045, shadowRadius: 9, elevation: 2,
   },
-  kpiLabel: { fontSize: 12, color: COLORS.textMuted },
-  kpiValue: { fontSize: 26, fontWeight: "900", color: COLORS.primary },
-
-  filterBar: { paddingHorizontal: 16 },
-  filterChip: {
-    flexDirection: "row",
-    gap: 6,
-    backgroundColor: "#EAF7F0",
-    padding: 10,
-    borderRadius: 20,
-    alignSelf: "flex-start",
-  },
-  filterChipText: { fontWeight: "800", color: COLORS.primary },
-
+  ordersCard: { borderTopWidth: 3, borderTopColor: COLORS.primary },
+  revenueCard: { borderTopWidth: 3, borderTopColor: "#78A982" },
+  kpiTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  kpiIcon: { width: 35, height: 35, borderRadius: 11, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center" },
+  kpiCaption: { color: "#91A398", fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },
+  kpiValue: { color: COLORS.textDark, fontSize: 28, fontWeight: "900", marginTop: 12 },
+  revenueValue: { color: COLORS.primary, fontSize: 21, fontWeight: "900", marginTop: 17 },
+  kpiFootnote: { color: COLORS.textMuted, fontSize: 9, marginTop: 4 },
+  filterSection: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 13 },
+  filterButton: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#E8F5EB", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12 },
+  filterButtonActive: { backgroundColor: "#D9EFDF" },
+  filterButtonText: { color: COLORS.primary, fontSize: 11, fontWeight: "800" },
   chartCard: {
-    backgroundColor: "#FFF",
-    margin: 16,
-    padding: 18,
-    borderRadius: 20,
+    backgroundColor: COLORS.card, borderRadius: 19, padding: 15,
+    borderWidth: 1, borderColor: COLORS.border, marginBottom: 23,
+    shadowColor: "#173326", shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.04, shadowRadius: 9, elevation: 2,
   },
-
+  chartHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 7 },
+  cardTitle: { color: COLORS.textDark, fontSize: 14, fontWeight: "900" },
+  cardSubtitle: { color: COLORS.textMuted, fontSize: 10, marginTop: 4 },
+  chartIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center" },
+  chart: { marginLeft: -10, borderRadius: 12, marginTop: 5 },
+  chartEmpty: { height: 165, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  chartEmptyTitle: { color: COLORS.textDark, fontSize: 12, fontWeight: "800", marginTop: 8 },
+  chartEmptyText: { color: COLORS.textMuted, fontSize: 10, textAlign: "center", marginTop: 4, lineHeight: 15 },
+  ordersHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  countBadge: { minWidth: 30, height: 28, paddingHorizontal: 9, borderRadius: 14, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center" },
+  countBadgeText: { color: COLORS.primary, fontSize: 11, fontWeight: "900" },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 12 },
+  loadingText: { color: COLORS.textMuted, fontSize: 11 },
   orderCard: {
-    backgroundColor: "#FFF",
-    margin: 16,
-    padding: 18,
-    borderRadius: 18,
+    backgroundColor: COLORS.card, borderRadius: 17, marginBottom: 10,
+    borderWidth: 1, borderColor: COLORS.border, overflow: "hidden",
+    shadowColor: "#173326", shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.035, shadowRadius: 7, elevation: 1,
   },
-  orderCardExpanded: { backgroundColor: "#F9FFFB" },
-  orderTopRow: { flexDirection: "row", justifyContent: "space-between" },
-  orderNo: { fontWeight: "900" },
-  orderDate: { fontSize: 12, color: COLORS.textMuted },
-  orderAmount: { fontSize: 18, fontWeight: "900", color: COLORS.primary },
-
-  orderExpand: { marginTop: 12 },
-  viewBtn: {
-    backgroundColor: COLORS.primary,
-    padding: 10,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  viewBtnText: { color: "#FFF", fontWeight: "900" },
-
-  exportRow: {
-    flexDirection: "row",
-    padding: 16,
-    gap: 10,
-  },
-  exportBtn: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  csvBtn: { backgroundColor: "#18f890" },
-  pdfBtn: { backgroundColor: "#18f890" },
-  exportText: { fontWeight: "900" },
-
-  overlay: {
-  flex: 1,
-  backgroundColor: "rgba(0,0,0,0.5)",
-  justifyContent: "center",
-  alignItems: "center",
-},
-
-popup: {
-  backgroundColor: "#FFF",
-  width: "80%",
-  borderRadius: 16,
-  padding: 18,
-},
-
-popupTitle: {
-  fontSize: 16,
-  fontWeight: "900",
-  marginBottom: 12,
-},
-
-filterItem: {
-  paddingVertical: 14,
-},
-
-filterText: {
-  fontSize: 14,
-  fontWeight: "700",
-},
-
- 
-
-  branchItem: {
-    padding: 14,
-    borderBottomWidth: 1,
-    borderColor: COLORS.border,
-  },
-  headerIconBtn: {
-  width: 40,
-  height: 40,
-  justifyContent: "center",
-  alignItems: "center",
-},
-
+  orderMain: { flexDirection: "row", alignItems: "center", padding: 13 },
+  orderIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center", marginRight: 11 },
+  orderInfo: { flex: 1, minWidth: 0 },
+  orderNo: { color: COLORS.textDark, fontSize: 12, fontWeight: "900" },
+  orderDate: { color: COLORS.textMuted, fontSize: 9, marginTop: 5 },
+  customerName: { color: COLORS.textMuted, fontSize: 10, marginTop: 5 },
+  orderRight: { alignItems: "flex-end", marginLeft: 7 },
+  orderAmount: { color: COLORS.primary, fontSize: 13, fontWeight: "900" },
+  orderExpandHint: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 7 },
+  expandHintText: { color: COLORS.textMuted, fontSize: 9, fontWeight: "700" },
+  expandedContent: { paddingHorizontal: 13, paddingBottom: 13 },
+  expandedDivider: { height: 1, backgroundColor: COLORS.border, marginBottom: 11 },
+  expandedMeta: { flexDirection: "row", justifyContent: "space-between", marginBottom: 11 },
+  metaLabel: { color: COLORS.textMuted, fontSize: 10 },
+  metaValue: { color: COLORS.textDark, fontSize: 11, fontWeight: "800" },
+  viewDetailsButton: { backgroundColor: COLORS.primary, borderRadius: 11, paddingVertical: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  viewDetailsText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  emptyCard: { backgroundColor: COLORS.card, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, padding: 23, alignItems: "center", marginTop: 3 },
+  emptyIcon: { width: 64, height: 64, borderRadius: 21, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  emptyTitle: { color: COLORS.textDark, fontSize: 14, fontWeight: "900" },
+  emptySubtitle: { color: COLORS.textMuted, fontSize: 10, lineHeight: 16, textAlign: "center", marginTop: 7, maxWidth: 270 },
+  resetEmptyButton: { marginTop: 14, backgroundColor: "#E8F5EB", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  resetEmptyText: { color: COLORS.primary, fontSize: 10, fontWeight: "900" },
+  footerArea: { paddingTop: 18 },
+  exportHeading: { marginBottom: 11 },
+  exportRow: { flexDirection: "row", gap: 10 },
+  exportButton: { flex: 1, minHeight: 47, borderRadius: 13, borderWidth: 1, borderColor: "#BBDCC3", backgroundColor: "#E8F5EB", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  exportButtonText: { color: COLORS.primary, fontSize: 11, fontWeight: "900" },
+  pdfButton: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  pdfButtonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(8,25,15,0.48)", justifyContent: "center", padding: 22 },
+  modalCard: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 19 },
+  modalHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: "#DCE6DE", alignSelf: "center", marginBottom: 17 },
+  modalTitle: { color: COLORS.textDark, fontSize: 17, fontWeight: "900" },
+  modalSubtitle: { color: COLORS.textMuted, fontSize: 10, lineHeight: 16, marginTop: 5, marginBottom: 13 },
+  modalOption: { flexDirection: "row", alignItems: "center", padding: 11, borderRadius: 13, borderWidth: 1, borderColor: COLORS.border, marginTop: 8, gap: 10 },
+  selectedShopOption: { backgroundColor: "#F0F8F2", borderColor: "#BBDCC3" },
+  modalOptionIcon: { width: 35, height: 35, borderRadius: 11, backgroundColor: "#E8F5EB", alignItems: "center", justifyContent: "center" },
+  modalOptionText: { color: COLORS.textDark, fontSize: 11, fontWeight: "800", flex: 1 },
+  resetFilterButton: { marginTop: 13, paddingVertical: 12, borderRadius: 12, backgroundColor: "#E8F5EB", flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7 },
+  resetFilterText: { color: COLORS.primary, fontSize: 11, fontWeight: "900" },
 });

@@ -28,7 +28,7 @@ const en = {
   myorder:"My Order",
   mycart:"My Cart",
   orderdetails:"Order Details",
-  invoice:"InVoice",
+  invoice:"Invoice",
   pastorder:"Past Orders",
   changepassword:"Change Password",
   shareapp:"Share App",

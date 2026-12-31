@@ -38,7 +38,9 @@ const API_BASE_URL = "https://api.mamisum.com";
 const TRACK_STEPS = ["Placed", "In Progress", "Delivered"];
 
 export default function OrderDetailsScreen() {
-  const { orderId,shopId } = useLocalSearchParams<{ orderId: string,shopId: string }>();
+  const { orderId, shopId } = useLocalSearchParams<{ orderId: string | string[]; shopId?: string | string[] }>();
+  const resolvedOrderId = Array.isArray(orderId) ? orderId[0] : orderId;
+  const resolvedShopId = Array.isArray(shopId) ? shopId[0] : shopId;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -66,12 +68,12 @@ const [customerProfile, setCustomerProfile] = useState<any>(null);
 
 
 useEffect(() => {
-  if (orderId) {
-    fetchOrderDetails(orderId);
+  if (resolvedOrderId) {
+    fetchOrderDetails(resolvedOrderId);
     fetchCustomerProfile();
-  
+    if (resolvedShopId) fetchShopProfile(resolvedShopId);
   }
-}, [orderId]);
+}, [resolvedOrderId, resolvedShopId]);
 
 
 
@@ -169,7 +171,7 @@ const fetchShopFromProduct = async (productId: string) => {
 
       const json = await res.json();
       if (Array.isArray(json)) {
-        const foundOrder = json.find((o) => o.id === id);
+        const foundOrder = json.find((o: any) => String(o.id) === String(id));
         setOrder(foundOrder || null);
      const firstProductId = foundOrder?.items?.[0]?.productId;
 if (firstProductId) {
@@ -421,288 +423,277 @@ const itemsHtml = order.items
 
 
  
+  const normalizedStatus = String(order?.orderStatus || "").toLowerCase();
   const getActiveStep = () => {
-    if (order?.orderStatus === "Pending") return 0;
-    if (order?.orderStatus === "InProgress") return 1;
-    if (order?.orderStatus === "Delivered") return 2;
+    if (normalizedStatus === "delivered") return 2;
+    if (normalizedStatus === "inprogress" || normalizedStatus === "in progress") return 1;
     return 0;
   };
 
   if (loading) {
-    return <ActivityIndicator style={{ marginTop: 60 }} />;
+    return (
+      <View style={styles.centerState}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.stateTitle}>Loading order details...</Text>
+      </View>
+    );
   }
 
   if (!order) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.errorText}>Order not found</Text>
+      <View style={styles.centerState}>
+        <View style={styles.emptyIcon}>
+          <MaterialCommunityIcons name="receipt-text-remove-outline" size={34} color={COLORS.primary} />
+        </View>
+        <Text style={styles.stateTitle}>Order not found</Text>
+        <Text style={styles.stateSubtitle}>We couldn't find the details for this order.</Text>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <Text style={styles.backButtonText}>Go Back</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
   const activeStep = getActiveStep();
+  const orderItems = Array.isArray(order.items) ? order.items : [];
+  const totalAmount = Number(order.totalBillAmount || 0);
+  const isCancelled = normalizedStatus === "cancelled";
 
- return (
-  <View style={styles.container}>
-    {/* HEADER */}
-    <View
-      style={[
-        styles.header,
-        { paddingTop: insets.top, height: 56 + insets.top },
-      ]}
-    >
-      <TouchableOpacity onPress={() => router.back()}>
-        <MaterialCommunityIcons
-          name="arrow-left"
-          size={26}
-          color={COLORS.card}
-        />
-      </TouchableOpacity>
-
-      <Text style={styles.headerTitle}>{t("orderdetails")}</Text>
-      <View style={{ width: 26 }} />
-    </View>
-
-    {/* 🔥 SCROLL VIEW ADDED */}
-   <ScrollView
-  contentContainerStyle={[
-    styles.content,
-    { paddingBottom: 40 + insets.bottom }, // 🔥 key fix
-  ]}
-  showsVerticalScrollIndicator={false}
->
-      {/* SUMMARY */}
-      <View style={styles.summaryCard}>
-        <Text style={styles.orderNo}>{order.orderNo}</Text>
-
-        <View
-          style={[
-            styles.statusChip,
-            { backgroundColor: getStatusColor(order.orderStatus) },
-          ]}
-        >
-          <MaterialCommunityIcons name="truck-fast" size={14} color="#fff" />
-          <Text style={styles.statusText}>{order.orderStatus}</Text>
+  return (
+    <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: insets.top, height: 60 + insets.top }]}>
+        <TouchableOpacity style={styles.headerBack} onPress={() => router.back()} activeOpacity={0.8}>
+          <MaterialCommunityIcons name="arrow-left" size={23} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={styles.headerTextWrap}>
+          <Text style={styles.headerTitle}>{t("orderdetails")}</Text>
+          <Text style={styles.headerSubtitle}>Your purchase summary</Text>
         </View>
-
-        <Text style={styles.dateText}>
-          {new Date(order.createdAt).toDateString()}
-        </Text>
+        <View style={styles.headerRight}>
+          <MaterialCommunityIcons name="receipt-text-outline" size={22} color="#FFFFFF" />
+        </View>
       </View>
 
-      {/* TRACKING */}
-      <View style={styles.timelineCard}>
-        {TRACK_STEPS.map((step, index) => (
-          <View key={step} style={styles.timelineRow}>
-            <View
-              style={[
-                styles.timelineDot,
-                {
-                  backgroundColor:
-                    index <= activeStep
-                      ? COLORS.primary
-                      : COLORS.border,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.timelineText,
-                {
-                  color:
-                    index <= activeStep
-                      ? COLORS.textDark
-                      : COLORS.textMuted,
-                },
-              ]}
-            >
-              {step}
-            </Text>
-          </View>
-        ))}
-      </View>
-
-      {/* ITEMS */}
-      <Text style={styles.sectionTitle}>Items</Text>
-
-      <FlatList
-        data={order.items || []}
-        keyExtractor={(item, index) =>
-          item.productId ?? index.toString()
-        }
-        scrollEnabled={false}   // 🔥 key fix
-        renderItem={({ item }) => (
-          <View style={styles.itemCard}>
-            <View style={styles.itemHeader}>
-              <Text style={styles.itemName}>{item.itemName}</Text>
-
-              <Text style={styles.itemPrice}>
-                ₹{parseFloat(item.price).toFixed(2)}
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: 28 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.heroCard}>
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroIcon}>
+              <MaterialCommunityIcons name="package-variant-closed-check" size={25} color={COLORS.primary} />
+            </View>
+            <View style={[styles.statusChip, { backgroundColor: getStatusColor(order.orderStatus) + "18" }]}>
+              <View style={[styles.statusDot, { backgroundColor: getStatusColor(order.orderStatus) }]} />
+              <Text style={[styles.statusText, { color: getStatusColor(order.orderStatus) }]}>
+                {order.orderStatus || "Pending"}
               </Text>
             </View>
-
-           <Text style={styles.itemMeta}>
-  {(() => {
-    const qty = Number(item.quantity);
-    const unit = (item.unit || "").toLowerCase();
-
-    if (unit === "g" && qty >= 1000) {
-      return `Qty: ${(qty / 1000).toFixed(2)} kg`;
-    }
-
-    return `Qty: ${qty} ${item.unit}`;
-  })()}
-</Text>
-
-
-            {item.voiceMessageUrl?.startsWith("http") && (
-              <TouchableOpacity
-                onPress={() =>
-                  togglePlayVoice(item.productId, item.voiceMessageUrl)
-                }
-                style={styles.voiceBtn}
-              >
-                <MaterialCommunityIcons
-                  name={
-                    playingItemId === item.productId && isPlaying
-                      ? "pause-circle"
-                      : "play-circle"
-                  }
-                  size={22}
-                  color={COLORS.primary}
-                />
-                <Text style={styles.voiceText}>
-                  {playingItemId === item.productId && isPlaying
-                    ? "Pause voice"
-                    : "Play voice"}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <Text style={styles.deliveryStatus}>
-              {item.deliveryStatus}
-            </Text>
           </View>
+          <Text style={styles.eyebrow}>ORDER NUMBER</Text>
+          <Text style={styles.orderNo}>{order.orderNo || order.id}</Text>
+          <View style={styles.heroDivider} />
+          <View style={styles.heroBottomRow}>
+            <View>
+              <Text style={styles.metaLabel}>ORDER DATE</Text>
+              <Text style={styles.dateText}>
+                {order.createdAt && !Number.isNaN(new Date(order.createdAt).getTime())
+                  ? new Date(order.createdAt).toLocaleDateString()
+                  : "Date unavailable"}
+              </Text>
+            </View>
+            <View style={styles.itemCountPill}>
+              <MaterialCommunityIcons name="basket-outline" size={15} color={COLORS.primary} />
+              <Text style={styles.itemCountText}>{orderItems.length} {orderItems.length === 1 ? "item" : "items"}</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.sectionHeadingRow}>
+          <Text style={styles.sectionTitle}>Order tracking</Text>
+          <Text style={styles.sectionHint}>{isCancelled ? "Order cancelled" : "Live progress"}</Text>
+        </View>
+        <View style={styles.timelineCard}>
+          {isCancelled ? (
+            <View style={styles.cancelledRow}>
+              <MaterialCommunityIcons name="close-circle" size={23} color={COLORS.cancelled} />
+              <View style={styles.cancelledCopy}>
+                <Text style={styles.cancelledTitle}>This order was cancelled</Text>
+                <Text style={styles.cancelledSubtitle}>Please contact the shop if you need help.</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.trackRow}>
+              {TRACK_STEPS.map((step, index) => {
+                const complete = index <= activeStep;
+                return (
+                  <View key={step} style={styles.trackStep}>
+                    <View style={styles.trackNodeWrap}>
+                      <View style={[styles.timelineDot, complete && styles.timelineDotActive]}>
+                        {complete && <MaterialCommunityIcons name="check" size={12} color="#FFFFFF" />}
+                      </View>
+                      {index < TRACK_STEPS.length - 1 && (
+                        <View style={[styles.trackLine, index < activeStep && styles.trackLineActive]} />
+                      )}
+                    </View>
+                    <Text style={[styles.timelineText, complete && styles.timelineTextActive]}>{step}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.sectionHeadingRow}>
+          <Text style={styles.sectionTitle}>Items ordered</Text>
+          <Text style={styles.sectionHint}>{orderItems.length} total</Text>
+        </View>
+
+        {orderItems.length === 0 ? (
+          <View style={styles.emptyItems}>
+            <MaterialCommunityIcons name="basket-off-outline" size={28} color={COLORS.textMuted} />
+            <Text style={styles.emptyItemsText}>No items found for this order.</Text>
+          </View>
+        ) : (
+          orderItems.map((item: any, index: number) => {
+            const qty = Number(item.quantity || 0);
+            const unit = String(item.unit || "").toLowerCase();
+            const quantityLabel = unit === "g" && qty >= 1000
+              ? `${(qty / 1000).toFixed(2)} kg`
+              : `${qty} ${item.unit || ""}`.trim();
+            const itemKey = String(item.productId || index);
+            const itemStatusColor = getStatusColor(item.deliveryStatus || order.orderStatus);
+            return (
+              <View key={itemKey} style={styles.itemCard}>
+                <View style={styles.itemIcon}>
+                  <MaterialCommunityIcons name="food-steak" size={22} color={COLORS.primary} />
+                </View>
+                <View style={styles.itemDetails}>
+                  <View style={styles.itemHeader}>
+                    <Text style={styles.itemName} numberOfLines={2}>{item.itemName || "Product"}</Text>
+                    <Text style={styles.itemPrice}>₹{Number(item.price || 0).toFixed(2)}</Text>
+                  </View>
+                  <Text style={styles.itemMeta}>Quantity: {quantityLabel}</Text>
+                  {!!item.deliveryStatus && (
+                    <View style={styles.deliveryStatusWrap}>
+                      <View style={[styles.statusDot, { backgroundColor: itemStatusColor }]} />
+                      <Text style={[styles.deliveryStatus, { color: itemStatusColor }]}>{item.deliveryStatus}</Text>
+                    </View>
+                  )}
+                  {item.voiceMessageUrl?.startsWith("http") && (
+                    <TouchableOpacity
+                      onPress={() => togglePlayVoice(item.productId || itemKey, item.voiceMessageUrl)}
+                      style={styles.voiceBtn}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialCommunityIcons
+                        name={playingItemId === (item.productId || itemKey) && isPlaying ? "pause-circle" : "play-circle"}
+                        size={21}
+                        color={COLORS.primary}
+                      />
+                      <Text style={styles.voiceText}>
+                        {playingItemId === (item.productId || itemKey) && isPlaying ? "Pause voice note" : "Play voice note"}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            );
+          })
         )}
-      />
 
-      {/* INVOICE */}
-      <TouchableOpacity style={styles.invoiceBtn} onPress={onInvoice}>
-        <MaterialCommunityIcons
-          name="file-pdf-box"
-          size={22}
-          color="#fff"
-        />
-        <Text style={styles.invoiceText}>{t("invoice")}</Text>
-      </TouchableOpacity>
-    </ScrollView>
-  </View>
-);
+        <View style={styles.totalCard}>
+          <View style={styles.totalTopRow}>
+            <View style={styles.totalIcon}>
+              <MaterialCommunityIcons name="wallet-outline" size={20} color={COLORS.primary} />
+            </View>
+            <View style={styles.totalLabelWrap}>
+              <Text style={styles.totalTitle}>Total payable</Text>
+              <Text style={styles.totalSubtitle}>Final order amount</Text>
+            </View>
+            <Text style={styles.totalAmount}>₹{totalAmount.toFixed(2)}</Text>
+          </View>
+        </View>
 
+        <TouchableOpacity style={styles.invoiceBtn} onPress={onInvoice} activeOpacity={0.85}>
+          <MaterialCommunityIcons name="file-pdf-box" size={22} color="#FFFFFF" />
+          <Text style={styles.invoiceText}>{t("invoice") || "Download invoice"}</Text>
+          <MaterialCommunityIcons name="arrow-right" size={19} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.footerNote}>Thank you for shopping with Mamisum.</Text>
+      </ScrollView>
+    </View>
+  );
 }
 
 /* 🎨 STYLES */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    backgroundColor: COLORS.primary,
-  },
-
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "800",
-    color: COLORS.card,
-  },
-
+  centerState: { flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center", padding: 28 },
+  stateTitle: { marginTop: 14, color: COLORS.textDark, fontSize: 17, fontWeight: "800" },
+  stateSubtitle: { marginTop: 7, color: COLORS.textMuted, fontSize: 13, textAlign: "center", lineHeight: 19 },
+  emptyIcon: { width: 68, height: 68, borderRadius: 22, backgroundColor: "#E4F3E9", alignItems: "center", justifyContent: "center" },
+  backButton: { marginTop: 20, backgroundColor: COLORS.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 13 },
+  backButtonText: { color: "#FFFFFF", fontWeight: "800" },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, backgroundColor: COLORS.primary, elevation: 4 },
+  headerBack: { width: 40, height: 40, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
+  headerTextWrap: { flex: 1, marginLeft: 10 },
+  headerTitle: { fontSize: 17, fontWeight: "800", color: "#FFFFFF" },
+  headerSubtitle: { marginTop: 2, fontSize: 11, color: "#DDF2E3" },
+  headerRight: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   content: { padding: 16 },
-
-  summaryCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 16,
-  },
-
-  orderNo: { fontSize: 16, fontWeight: "800" },
-
-  statusChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-  },
-
-  statusText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-
-  dateText: { marginTop: 8, fontSize: 12, color: COLORS.textMuted },
-
-  timelineCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
-  },
-
-  timelineRow: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
-
-  timelineDot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
-
-  timelineText: { fontSize: 14, fontWeight: "700" },
-
-  sectionTitle: { fontSize: 16, fontWeight: "800", marginBottom: 10 },
-
-  itemCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-  },
-
-  itemHeader: { flexDirection: "row", justifyContent: "space-between" },
-
-  rightHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
-
-  itemName: { fontSize: 14, fontWeight: "700" },
-
-  itemPrice: { fontSize: 14, fontWeight: "800", color: COLORS.primary },
-
-  itemMeta: { marginTop: 6, fontSize: 12, color: COLORS.textMuted },
-
-  deliveryStatus: { marginTop: 6, fontSize: 12, fontWeight: "700" },
-
-  voiceBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-    backgroundColor: "#EFF6FF",
-    padding: 8,
-    borderRadius: 12,
-    width: 140,
-  },
-
-  voiceText: { marginLeft: 6, fontSize: 12 },
-
-  errorText: { textAlign: "center", marginTop: 60 },
-
-  invoiceBtn: {
-    marginTop: 20,
-    backgroundColor: COLORS.primary,
-    padding: 14,
-    borderRadius: 14,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  invoiceText: { color: "#fff", fontWeight: "800" },
+  heroCard: { backgroundColor: COLORS.card, borderRadius: 22, padding: 18, marginBottom: 22, borderWidth: 1, borderColor: "#E2EFE7", elevation: 2 },
+  heroTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 18 },
+  heroIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: "#E8F5EC", alignItems: "center", justifyContent: "center" },
+  statusChip: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 20 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  statusText: { fontSize: 11, fontWeight: "800" },
+  eyebrow: { color: COLORS.textMuted, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
+  orderNo: { color: COLORS.textDark, fontSize: 21, fontWeight: "900", marginTop: 5 },
+  heroDivider: { height: 1, backgroundColor: COLORS.border, marginVertical: 16 },
+  heroBottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  metaLabel: { color: COLORS.textMuted, fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
+  dateText: { marginTop: 5, fontSize: 13, color: COLORS.textDark, fontWeight: "700" },
+  itemCountPill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#EAF5ED", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8 },
+  itemCountText: { color: COLORS.primary, fontSize: 11, fontWeight: "800" },
+  sectionHeadingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  sectionTitle: { fontSize: 16, fontWeight: "900", color: COLORS.textDark },
+  sectionHint: { color: COLORS.textMuted, fontSize: 11, fontWeight: "600" },
+  timelineCard: { backgroundColor: COLORS.card, borderRadius: 18, padding: 16, marginBottom: 22, borderWidth: 1, borderColor: "#E5F0E9" },
+  trackRow: { flexDirection: "row", justifyContent: "space-between" },
+  trackStep: { flex: 1, alignItems: "center" },
+  trackNodeWrap: { width: "100%", flexDirection: "row", alignItems: "center" },
+  timelineDot: { width: 23, height: 23, borderRadius: 12, borderWidth: 2, borderColor: COLORS.border, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", zIndex: 1 },
+  timelineDotActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  trackLine: { flex: 1, height: 3, backgroundColor: COLORS.border, marginHorizontal: 4 },
+  trackLineActive: { backgroundColor: COLORS.primary },
+  timelineText: { color: COLORS.textMuted, fontSize: 10, fontWeight: "700", marginTop: 8 },
+  timelineTextActive: { color: COLORS.textDark },
+  cancelledRow: { flexDirection: "row", alignItems: "center" },
+  cancelledCopy: { flex: 1, marginLeft: 10 },
+  cancelledTitle: { color: COLORS.cancelled, fontSize: 13, fontWeight: "800" },
+  cancelledSubtitle: { color: COLORS.textMuted, fontSize: 11, marginTop: 3 },
+  itemCard: { flexDirection: "row", backgroundColor: COLORS.card, borderRadius: 17, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "#E5F0E9" },
+  itemIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#EAF5ED", alignItems: "center", justifyContent: "center", marginRight: 12 },
+  itemDetails: { flex: 1 },
+  itemHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+  itemName: { flex: 1, color: COLORS.textDark, fontSize: 13, fontWeight: "800", lineHeight: 19 },
+  itemPrice: { color: COLORS.primary, fontSize: 13, fontWeight: "900" },
+  itemMeta: { color: COLORS.textMuted, fontSize: 11, marginTop: 5 },
+  deliveryStatusWrap: { flexDirection: "row", alignItems: "center", marginTop: 7, gap: 6 },
+  deliveryStatus: { fontSize: 10, fontWeight: "800" },
+  voiceBtn: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 10, backgroundColor: "#EAF5ED", paddingHorizontal: 10, paddingVertical: 7, borderRadius: 11 },
+  voiceText: { color: COLORS.primary, fontSize: 11, fontWeight: "700" },
+  emptyItems: { backgroundColor: COLORS.card, borderRadius: 16, padding: 24, alignItems: "center", borderWidth: 1, borderColor: COLORS.border },
+  emptyItemsText: { marginTop: 8, color: COLORS.textMuted, fontSize: 12 },
+  totalCard: { backgroundColor: "#E8F5EC", borderRadius: 18, padding: 16, marginTop: 12, borderWidth: 1, borderColor: "#CDE6D4" },
+  totalTopRow: { flexDirection: "row", alignItems: "center" },
+  totalIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  totalLabelWrap: { flex: 1, marginLeft: 10 },
+  totalTitle: { color: COLORS.textDark, fontSize: 13, fontWeight: "900" },
+  totalSubtitle: { color: COLORS.textMuted, fontSize: 10, marginTop: 3 },
+  totalAmount: { color: COLORS.primary, fontSize: 19, fontWeight: "900" },
+  invoiceBtn: { marginTop: 18, backgroundColor: COLORS.primary, paddingVertical: 15, paddingHorizontal: 17, borderRadius: 15, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, elevation: 3 },
+  invoiceText: { color: "#FFFFFF", fontWeight: "900", fontSize: 14, flex: 1, textAlign: "center" },
+  footerNote: { textAlign: "center", color: COLORS.textMuted, fontSize: 11, marginTop: 16, marginBottom: 5 },
 });

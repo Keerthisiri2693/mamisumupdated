@@ -51,6 +51,13 @@ type Product = {
   productAvailability: "In Stock" | "Out of Stock";
   imageUrl?: string;
   favourite: boolean;
+  // Support image fields returned by different API response versions.
+  image?: string;
+  productImage?: string;
+  imageURL?: string;
+  imagePath?: string;
+  images?: string[];
+  [key: string]: any;
 };
 
 type ProductResponse = {
@@ -68,6 +75,7 @@ export default function AdminProductsScreen() {
   const [token, setToken] = useState<string | null>(null);
   const [shops, setShops] = useState<Shop[]>([]);
  const [products, setProducts] = useState<ProductResponse[]>([]);
+const [failedImageIds, setFailedImageIds] = useState<string[]>([]);
 const [search, setSearch] = useState("");
   
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
@@ -124,7 +132,7 @@ const fetchShops = async (authToken: string) => {
 
     if (list.length === 1) {
       // Auto-select single shop
-      selectShop(list[0]);
+      selectShop(list[0], authToken);
     } else {
       // 🔥 Always show popup if multiple shops
       setShowBranchModal(true);
@@ -136,14 +144,14 @@ const fetchShops = async (authToken: string) => {
 
 
 
-const selectShop = async (shop: Shop) => {
+const selectShop = async (shop: Shop, authToken: string | null = token) => {
   setSelectedShop(shop);
   setShowBranchModal(false);
 
   // 🔐 Save last selected shop
   await AsyncStorage.setItem("lastShopId", shop.id);
 
-  fetchProducts(shop.id,token);
+  if (authToken) fetchProducts(shop.id, authToken);
 };
 
 /* ================= FETCH PRODUCTS ================= */
@@ -158,8 +166,72 @@ const fetchProducts = async (shopId: string, authToken: string) => {
       }
     );
 
-    const list: ProductResponse[] = await res.json();
-    setProducts(list);
+    const data = await res.json();
+    const list: ProductResponse[] = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+        ? data.products
+        : Array.isArray(data?.data)
+          ? data.data
+          : [];
+
+    // Normalize API variations without changing the existing product model.
+    const normalized = list.map((entry: any) => {
+      const product = entry?.product ?? entry;
+      // Support the common image field names returned by different API versions.
+      const rawImage =
+        product?.imageUrl ??
+        product?.imageURL ??
+        product?.productImageUrl ??
+        product?.productImageURL ??
+        product?.image_url ??
+        product?.image ??
+        product?.productImage ??
+        product?.imagePath ??
+        product?.photoUrl ??
+        product?.photo ??
+        product?.thumbnail ??
+        product?.images?.[0] ??
+        product?.productImages?.[0] ??
+        product?.media?.[0];
+
+      const extractImageValue = (value: any): string => {
+        if (typeof value === "string") return value.trim();
+        if (Array.isArray(value)) return extractImageValue(value[0]);
+        if (value && typeof value === "object") {
+          return extractImageValue(
+            value.url ??
+            value.uri ??
+            value.path ??
+            value.imageUrl ??
+            value.image ??
+            value.filePath ??
+            value.fileUrl
+          );
+        }
+        return "";
+      };
+
+      const imageValue = extractImageValue(rawImage);
+      let imageUrl = "";
+
+      if (imageValue) {
+        if (/^(https?:|file:|content:|data:)/i.test(imageValue)) {
+          imageUrl = imageValue;
+        } else {
+          imageUrl = `${API_BASE_URL}/${imageValue.replace(/^\/+/, "")}`;
+        }
+      }
+
+      return {
+        ...entry,
+        product: { ...product, imageUrl: imageUrl || undefined },
+        isFavorite: entry?.isFavorite ?? product?.isFavorite ?? product?.favourite ?? false,
+      };
+    });
+
+    setProducts(normalized);
+    setFailedImageIds([]);
   } catch (e) {
     console.log("Fetch products error", e);
   } finally {
@@ -377,208 +449,333 @@ const deleteProduct = async (productId: string) => {
 
   /* ================= UI ================= */
 
+  const inStockCount = products.filter(
+    item => item.product.productAvailability === "In Stock"
+  ).length;
+  const outOfStockCount = products.length - inStockCount;
+
   return (
     <SafeAreaView style={styles.safe} edges={["bottom"]}>
-        <StatusBar style="light" backgroundColor={COLORS.primary} />
-      {/* HEADER */}
-      <View
-        style={[
-          styles.header, // ✅ notch fix
-           {
-      paddingTop: insets.top,       // ✅ notch handled
-      height: insets.top + 56,      // ✅ proper toolbar height
-    },
-        ]}
-      >
-        <TouchableOpacity onPress={() => router.back()}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color="#FFF" />
+      <StatusBar style="light" backgroundColor={COLORS.primary} />
+
+      {/* Only the top status-bar + toolbar area is green. Bottom safe area
+          and the parent tab/navigation bar keep their existing theme. */}
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity style={styles.headerIcon} onPress={() => router.back()}>
+          <MaterialCommunityIcons name="arrow-left" size={23} color="#FFFFFF" />
         </TouchableOpacity>
 
-        <Text style={styles.title}>
-          {selectedShop ? selectedShop.shopName : "Select Shop"}
-        </Text>
-
-        <TouchableOpacity onPress={() => setShowBranchModal(true)}>
-          <MaterialCommunityIcons name="storefront" size={22} color="#FFF" />
-        </TouchableOpacity>
-      </View>
-
-      {/* SEARCH */}
-      <TextInput
-        placeholder="Search product..."
-        value={search}
-        onChangeText={onSearch}
-        style={styles.search}
-      />
-
-      {loading && <ActivityIndicator style={{ marginTop: 20 }} />}
-
-      {/* GRID */}
-     {!selectedShop ? (
-  <View style={styles.emptyWrap}>
-    <MaterialCommunityIcons
-      name="storefront"
-      size={64}
-      color="#9CA3AF"
-    />
-    <Text style={styles.emptyTitle}>Select a shop</Text>
-    <Text style={styles.emptySub}>
-      Choose a branch to view products
-    </Text>
-  </View>
-) : (<FlatList
-  data={filteredProducts}
-  keyExtractor={(i) => i.product.id}
-  numColumns={2}
-  columnWrapperStyle={{ gap: 12 }}
-  contentContainerStyle={{
-    padding: 12,
-    flexGrow: filteredProducts.length === 0 ? 1 : undefined, // ✅ center empty view
-  }}
-  ListEmptyComponent={
-    !loading ? (
-      <View style={styles.emptyWrap}>
-        <MaterialCommunityIcons
-          name="package-variant-closed"
-          size={64}
-          color="#9CA3AF"
-        />
-        <Text style={styles.emptyTitle}>No products found</Text>
-        <Text style={styles.emptySub}>
-          Add products to start selling
-        </Text>
-
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() =>
-            router.push({
-              pathname: "/sellerhome/addNewProduct",
-              params: { shopId: selectedShop?.id , refresh: "1", },
-            })
-          }
-        >
-          <MaterialCommunityIcons name="plus" size={18} color="#FFF" />
-          <Text style={styles.addBtnText}>Add Product</Text>
-        </TouchableOpacity>
-      </View>
-    ) : null
-  }
-  renderItem={({ item }) => {
-    const p = item.product;
-    const fav = products;
-    const inStock = p.productAvailability === "In Stock";
-    const { priceText, qtyText, unitText } = getDisplayPrice(p);
-
-    return (
-      <View style={styles.gridCard}>
-       
-       <TouchableOpacity
-    style={styles.favBtn}
-    onPress={() => toggleFavourite(p)}
-  >
-    <MaterialCommunityIcons
-      name={item.isFavorite? "heart" : "heart-outline"}
-      size={20}
-      color={item.isFavorite ? "#DC2626" : "#6B7280"}
-    />
-  </TouchableOpacity>
-
-        {p.imageUrl ? (
-          <Image source={{ uri: p.imageUrl }} style={styles.gridImage} />
-        ) : (
-          <View style={[styles.gridImage, { backgroundColor: "#EEE" }]} />
-        )}
-
-        <Text style={styles.name} numberOfLines={2}>
-          {p.productName}
-        </Text>
-
-        <Text style={styles.price}>
-          {priceText} / {qtyText} {unitText}
-        </Text>
-
-        <View style={styles.row}>
-          <Text
-            style={{
-              fontSize: 12,
-              color: inStock ? "#22C55E" : "#DC2626",
-            }}
-          >
-            {p.productAvailability}
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerEyebrow}>PRODUCT MANAGEMENT</Text>
+          <Text style={styles.title} numberOfLines={1}>
+            {selectedShop?.shopName || "My Products"}
           </Text>
-
-          <Switch
-            value={inStock}
-            onValueChange={() => toggleAvailability(p)}
-          />
         </View>
 
-    {/* ACTION BUTTONS */}
-<View style={styles.actionRow}>
-  <TouchableOpacity
-    style={styles.editBtn}
-    onPress={() => {
-      if (!selectedShop?.id) {
-        Alert.alert("Please select a branch first");
-        return;
-      }
-
-      router.push({
-        pathname: "/sellerhome/addNewProduct",
-        params: {
-          productId: p.id,
-          shopId: selectedShop.id,
-          mode: "edit",
-        },
-      });
-    }}
-  >
-    <MaterialCommunityIcons name="pencil" size={16} color="#FFF" />
-    <Text style={styles.editText}>Edit</Text>
-  </TouchableOpacity>
-
-  <TouchableOpacity
-    style={styles.deleteBtn}
-    onPress={() => deleteProduct(p.id)}
-  >
-    <MaterialCommunityIcons
-      name="trash-can-outline"
-      size={16}
-      color="#FFF"
-    />
-    <Text style={styles.deleteText}>Delete</Text>
-  </TouchableOpacity>
-</View>
-
-
+        <TouchableOpacity
+          style={styles.headerIcon}
+          onPress={() => setShowBranchModal(true)}
+        >
+          <MaterialCommunityIcons name="storefront-outline" size={23} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
-    );
-  }}
-/>
-)}
 
-      {/* BRANCH MODAL */}
-    <Modal visible={showBranchModal} transparent animationType="fade">
-  <View style={styles.overlay}>
-    <View style={styles.popup}>
-      <Text style={styles.popupTitle}>Select Shop</Text>
+      <View style={styles.content}>
+        <View style={styles.searchWrap}>
+          <MaterialCommunityIcons name="magnify" size={21} color="#789184" />
+          <TextInput
+            placeholder="Search products by name..."
+            placeholderTextColor="#91A59A"
+            value={search}
+            onChangeText={onSearch}
+            style={styles.search}
+            returnKeyType="search"
+            autoCorrect={false}
+          />
+          {!!search && (
+            <TouchableOpacity onPress={() => setSearch("")}>
+              <MaterialCommunityIcons name="close-circle" size={19} color="#91A59A" />
+            </TouchableOpacity>
+          )}
+        </View>
 
-      <FlatList
-        data={shops}
-        keyExtractor={(i) => i.id}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.branchItem}
-            onPress={() => selectShop(item)}
-          >
-            <Text style={styles.branchText}>{item.shopName}</Text>
-          </TouchableOpacity>
+        {selectedShop ? (
+          <>
+            <View style={styles.summaryRow}>
+              <View style={[styles.summaryCard, styles.summaryTotal]}>
+                <View style={styles.summaryIcon}>
+                  <MaterialCommunityIcons name="package-variant" size={20} color={COLORS.primary} />
+                </View>
+                <Text style={styles.summaryValue}>{products.length}</Text>
+                <Text style={styles.summaryLabel}>Total products</Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <View style={[styles.summaryIcon, { backgroundColor: "#E8F7EE" }]}>
+                  <MaterialCommunityIcons name="check-circle-outline" size={20} color="#16834A" />
+                </View>
+                <Text style={styles.summaryValue}>{inStockCount}</Text>
+                <Text style={styles.summaryLabel}>In stock</Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <View style={[styles.summaryIcon, { backgroundColor: "#FFF3E5" }]}>
+                  <MaterialCommunityIcons name="alert-circle-outline" size={20} color="#D97706" />
+                </View>
+                <Text style={styles.summaryValue}>{outOfStockCount}</Text>
+                <Text style={styles.summaryLabel}>Out of stock</Text>
+              </View>
+            </View>
+
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Product catalogue</Text>
+                <Text style={styles.sectionSub}>
+                  {filteredProducts.length} {filteredProducts.length === 1 ? "product" : "products"} listed
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={() =>
+                  router.push({
+                    pathname: "/sellerhome/addNewProduct",
+                    params: { shopId: selectedShop.id, refresh: "1" },
+                  })
+                }
+              >
+                <MaterialCommunityIcons name="plus" size={19} color="#FFFFFF" />
+                <Text style={styles.addButtonText}>Add product</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        ) : (
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Product catalogue</Text>
+              <Text style={styles.sectionSub}>Select a branch to view its products</Text>
+            </View>
+          </View>
         )}
-      />
-    </View>
-  </View>
-</Modal>
 
+        {loading && products.length === 0 ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+            <Text style={styles.loadingText}>Loading products...</Text>
+          </View>
+        ) : !selectedShop ? (
+          <View style={styles.emptyWrap}>
+            <View style={styles.emptyIcon}>
+              <MaterialCommunityIcons name="storefront-outline" size={38} color={COLORS.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>Select a shop branch</Text>
+            <Text style={styles.emptySub}>Choose a branch to manage its product catalogue.</Text>
+            <TouchableOpacity style={styles.addButton} onPress={() => setShowBranchModal(true)}>
+              <MaterialCommunityIcons name="store-search-outline" size={19} color="#FFFFFF" />
+              <Text style={styles.addButtonText}>Choose branch</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredProducts}
+            keyExtractor={item => item.product.id}
+            numColumns={2}
+            columnWrapperStyle={styles.gridRow}
+            contentContainerStyle={[
+              styles.listContent,
+              filteredProducts.length === 0 && styles.listEmptyContent,
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshing={refreshing}
+            onRefresh={async () => {
+              if (selectedShop?.id && token) {
+                setRefreshing(true);
+                await fetchProducts(selectedShop.id, token);
+                setRefreshing(false);
+              }
+            }}
+            ListEmptyComponent={
+              <View style={styles.emptyWrap}>
+                <View style={styles.emptyIcon}>
+                  <MaterialCommunityIcons
+                    name={search ? "text-search" : "package-variant-closed"}
+                    size={38}
+                    color={COLORS.primary}
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {search ? "No matching products" : "No products yet"}
+                </Text>
+                <Text style={styles.emptySub}>
+                  {search
+                    ? "Try another product name."
+                    : "Add your first product to start building this catalogue."}
+                </Text>
+                {!search && (
+                  <TouchableOpacity
+                    style={styles.addButton}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/sellerhome/addNewProduct",
+                        params: { shopId: selectedShop.id, refresh: "1" },
+                      })
+                    }
+                  >
+                    <MaterialCommunityIcons name="plus" size={19} color="#FFFFFF" />
+                    <Text style={styles.addButtonText}>Add product</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            }
+            renderItem={({ item }) => {
+              const p = item.product;
+              const inStock = p.productAvailability === "In Stock";
+              const { priceText, qtyText, unitText } = getDisplayPrice(p);
+
+              return (
+                <View style={styles.gridCard}>
+                  <View style={styles.imageWrap}>
+                    {p.imageUrl && !failedImageIds.includes(p.id) ? (
+                      <Image
+                        key={`${p.id}-${p.imageUrl}`}
+                        source={{
+                          uri: p.imageUrl,
+                          // Include auth when the server protects uploaded images.
+                          headers: token
+                            ? { Authorization: `Bearer ${token}` }
+                            : undefined,
+                        }}
+                        style={styles.gridImage}
+                        resizeMode="cover"
+                        onError={(error) => {
+                          console.log("Product image load failed:", {
+                            productId: p.id,
+                            imageUrl: p.imageUrl,
+                            error: error.nativeEvent,
+                          });
+                          setFailedImageIds(prev => prev.includes(p.id) ? prev : [...prev, p.id]);
+                        }}
+                      />
+                    ) : (
+                      <View style={styles.imagePlaceholder}>
+                        <MaterialCommunityIcons name="image-off-outline" size={34} color="#A8B9AE" />
+                        <Text style={styles.imagePlaceholderText}>Image unavailable</Text>
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      style={styles.favBtn}
+                      onPress={() => toggleFavourite(p)}
+                      activeOpacity={0.75}
+                    >
+                      <MaterialCommunityIcons
+                        name={item.isFavorite ? "heart" : "heart-outline"}
+                        size={20}
+                        color={item.isFavorite ? "#E5484D" : "#52665A"}
+                      />
+                    </TouchableOpacity>
+                    <View style={[styles.stockBadge, inStock ? styles.inStockBadge : styles.outStockBadge]}>
+                      <View style={[styles.stockDot, { backgroundColor: inStock ? "#16834A" : "#D97706" }]} />
+                      <Text style={[styles.stockText, { color: inStock ? "#167545" : "#B45309" }]}>
+                        {inStock ? "In stock" : "Out of stock"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.productInfo}>
+                    <Text style={styles.name} numberOfLines={2}>{p.productName}</Text>
+                    <Text style={styles.price}>
+                      {priceText}
+                      <Text style={styles.priceUnit}> / {qtyText} {unitText}</Text>
+                    </Text>
+
+                    <View style={styles.availabilityRow}>
+                      <Text style={styles.availabilityLabel}>Availability</Text>
+                      <Switch
+                        value={inStock}
+                        onValueChange={() => toggleAvailability(p)}
+                        trackColor={{ false: "#D7E0DA", true: "#A9DDBB" }}
+                        thumbColor={inStock ? COLORS.primary : "#F7F9F7"}
+                        ios_backgroundColor="#D7E0DA"
+                        style={{ transform: [{ scaleX: 0.82 }, { scaleY: 0.82 }] }}
+                      />
+                    </View>
+
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.editBtn}
+                        onPress={() => {
+                          if (!selectedShop?.id) {
+                            Alert.alert("Select branch", "Please select a branch first.");
+                            return;
+                          }
+                          router.push({
+                            pathname: "/sellerhome/addNewProduct",
+                            params: { productId: p.id, shopId: selectedShop.id, mode: "edit" },
+                          });
+                        }}
+                      >
+                        <MaterialCommunityIcons name="pencil-outline" size={16} color={COLORS.primary} />
+                        <Text style={styles.editText}>Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.deleteBtn}
+                        onPress={() => deleteProduct(p.id)}
+                      >
+                        <MaterialCommunityIcons name="trash-can-outline" size={16} color="#D14343" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              );
+            }}
+          />
+        )}
+      </View>
+
+      <Modal
+        visible={showBranchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowBranchModal(false)}
+      >
+        <View style={styles.overlay}>
+          <View style={styles.popup}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeadingIcon}>
+                <MaterialCommunityIcons name="storefront-outline" size={22} color={COLORS.primary} />
+              </View>
+              <View style={styles.modalHeadingText}>
+                <Text style={styles.popupTitle}>Choose a branch</Text>
+                <Text style={styles.modalSubtitle}>Select the shop whose products you want to manage.</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowBranchModal(false)} style={styles.closeButton}>
+                <MaterialCommunityIcons name="close" size={21} color="#53665A" />
+              </TouchableOpacity>
+            </View>
+
+            <FlatList
+              data={shops}
+              keyExtractor={item => item.id}
+              style={styles.branchList}
+              ListEmptyComponent={
+                <Text style={styles.noBranchText}>No shop branches found.</Text>
+              }
+              renderItem={({ item }) => {
+                const active = selectedShop?.id === item.id;
+                return (
+                  <TouchableOpacity
+                    style={[styles.branchItem, active && styles.branchItemActive]}
+                    onPress={() => selectShop(item)}
+                  >
+                    <View style={styles.branchIcon}>
+                      <MaterialCommunityIcons name="store" size={20} color={COLORS.primary} />
+                    </View>
+                    <Text style={styles.branchText}>{item.shopName}</Text>
+                    {active && <MaterialCommunityIcons name="check-circle" size={20} color={COLORS.primary} />}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -586,168 +783,205 @@ const deleteProduct = async (productId: string) => {
 /* ================= STYLES ================= */
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F3FAF6" },
-
-  
-
+  // Keep the screen and bottom safe-area neutral; only header is green.
+  safe: { flex: 1, backgroundColor: "#FFFFFF" },
   header: {
     backgroundColor: COLORS.primary,
+    minHeight: 68,
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingBottom: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  headerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerCenter: { flex: 1, minWidth: 0 },
+  headerEyebrow: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginBottom: 3,
+  },
+  title: { color: "#FFFFFF", fontWeight: "800", fontSize: 18 },
+  content: { flex: 1, paddingHorizontal: 12 },
+  searchWrap: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 15,
+    paddingHorizontal: 14,
+    marginTop: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "#E5EEE8",
+    elevation: 1,
+  },
+  search: { flex: 1, paddingVertical: 8, color: COLORS.textDark, fontSize: 13 },
+  summaryRow: { flexDirection: "row", gap: 7, marginBottom: 13 },
+  summaryCard: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "#E8F0EA",
+  },
+  summaryTotal: { backgroundColor: "#F0F8F2" },
+  summaryIcon: {
+    width: 27,
+    height: 27,
+    borderRadius: 8,
+    backgroundColor: "#E8F2EB",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 5,
+  },
+  summaryValue: { color: COLORS.textDark, fontSize: 18, fontWeight: "800" },
+  summaryLabel: { color: COLORS.textMuted, fontSize: 9, fontWeight: "600", marginTop: 2 },
+  sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    marginBottom: 8,
+    gap: 8,
   },
-
-  headerTitle: {
-    color: "#FFF",
-    fontSize: 18,
-    fontWeight: "800",
+  sectionTitle: { color: COLORS.textDark, fontSize: 15, fontWeight: "800" },
+  sectionSub: { color: COLORS.textMuted, fontSize: 11, marginTop: 3 },
+  addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
-
-  title: { color: "#FFF", fontWeight: "800", fontSize: 18 },
-
-  search: {
-    margin: 16,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#FFF",
-  },
-
+  addButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  listContent: { paddingBottom: 18 },
+  listEmptyContent: { flexGrow: 1 },
+  gridRow: { gap: 8 },
   gridCard: {
     flex: 1,
-    backgroundColor: "#FFF",
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 12,
+    minWidth: 0,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 13,
+    marginBottom: 9,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#E7EFE9",
+    elevation: 2,
   },
-
-  gridImage: {
-    width: "100%",
-    height: 120,
-    borderRadius: 10,
+  imageWrap: { height: 96, backgroundColor: "#EEF4EF", position: "relative" },
+  gridImage: { width: "100%", height: "100%" },
+  imagePlaceholder: { flex: 1, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#F0F5F1" },
+  imagePlaceholderText: { color: "#91A59A", fontSize: 10, fontWeight: "600" },
+  favBtn: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 29,
+    height: 29,
+    borderRadius: 15,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
   },
-
-  name: { fontWeight: "700", marginTop: 6 },
-
-  price: { color: "#6B8F7A", marginTop: 4 },
-
-  row: {
+  stockBadge: {
+    position: "absolute",
+    left: 6,
+    bottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  inStockBadge: { backgroundColor: "#E8F7EE" },
+  outStockBadge: { backgroundColor: "#FFF3E5" },
+  stockDot: { width: 6, height: 6, borderRadius: 3 },
+  stockText: { fontSize: 8, fontWeight: "800" },
+  productInfo: { padding: 8 },
+  name: { color: COLORS.textDark, fontWeight: "800", fontSize: 12, minHeight: 30, lineHeight: 15 },
+  price: { color: COLORS.primary, fontSize: 13, fontWeight: "800", marginTop: 4 },
+  priceUnit: { color: COLORS.textMuted, fontSize: 9, fontWeight: "600" },
+  availabilityRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#EEF2EF",
+    marginTop: 6,
+    paddingTop: 4,
   },
-
-
-
-  overlay: {
+  availabilityLabel: { color: COLORS.textMuted, fontSize: 10, fontWeight: "600" },
+  actionRow: { flexDirection: "row", gap: 6, marginTop: 6 },
+  editBtn: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
+    gap: 5,
+    backgroundColor: "#EAF5ED",
+    borderRadius: 8,
+    paddingVertical: 6,
   },
-
-  popup: {
-    width: "85%",
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    padding: 16,
+  editText: { color: COLORS.primary, fontSize: 11, fontWeight: "800" },
+  deleteBtn: {
+    width: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFF0F0",
+    borderRadius: 9,
   },
-
-  popupTitle: { fontWeight: "800", marginBottom: 12 },
-
+  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  loadingText: { color: COLORS.textMuted, fontSize: 13, fontWeight: "600" },
+  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, paddingBottom: 35 },
+  emptyIcon: {
+    width: 76,
+    height: 76,
+    borderRadius: 25,
+    backgroundColor: "#E8F4EB",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  emptyTitle: { color: COLORS.textDark, fontSize: 17, fontWeight: "800", textAlign: "center" },
+  emptySub: { color: COLORS.textMuted, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 7, marginBottom: 17 },
+  overlay: { flex: 1, backgroundColor: "rgba(10,30,18,0.48)", justifyContent: "center", alignItems: "center", padding: 20 },
+  popup: { width: "100%", maxHeight: "75%", backgroundColor: "#FFFFFF", borderRadius: 22, padding: 17 },
+  modalHeader: { flexDirection: "row", alignItems: "center", marginBottom: 14, gap: 10 },
+  modalHeadingIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#EAF5ED", alignItems: "center", justifyContent: "center" },
+  modalHeadingText: { flex: 1 },
+  popupTitle: { color: COLORS.textDark, fontSize: 17, fontWeight: "800" },
+  modalSubtitle: { color: COLORS.textMuted, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  closeButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#F1F5F2", alignItems: "center", justifyContent: "center" },
+  branchList: { flexGrow: 0 },
   branchItem: {
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderColor: "#E5E7EB",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    padding: 12,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: "#E9F0EB",
+    marginBottom: 8,
   },
-
-  branchText: { fontWeight: "700" },
-
-  emptyWrap: {
-  flex: 1,
-  justifyContent: "center",
-  alignItems: "center",
-  paddingBottom: 80,
-},
-
-emptyTitle: {
-  fontSize: 18,
-  fontWeight: "800",
-  marginTop: 12,
-  color: "#374151",
-},
-
-emptySub: {
-  fontSize: 14,
-  color: "#6B7280",
-  marginTop: 6,
-  marginBottom: 20,
-},
-
-addBtn: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 8,
-  backgroundColor: COLORS.primary,
-  paddingHorizontal: 18,
-  paddingVertical: 10,
-  borderRadius: 24,
-},
-
-addBtnText: {
-  color: "#FFF",
-  fontWeight: "700",
-},
-favBtn: {
-  position: "absolute",
-  top: 8,
-  right: 8,
-  zIndex: 10,
-  backgroundColor: "#FFF",
-  borderRadius: 16,
-  padding: 6,
-  elevation: 3,
-},
-actionRow: {
-  flexDirection: "row",
-  gap: 8,
-  marginTop: 8,
-},
-
-editBtn: {
-  flex: 1,
-  backgroundColor: "#128321",
-  borderRadius: 6,
-  paddingVertical: 6,
-  flexDirection: "row",
-  justifyContent: "center",
-  alignItems: "center",
-  gap: 6,
-},
-
-editText: {
-  color: "#FFF",
-  fontSize: 12,
-  fontWeight: "700",
-},
-
-deleteBtn: {
-  flex: 1,
-  backgroundColor: "#DC2626",
-  borderRadius: 6,
-  paddingVertical: 6,
-  flexDirection: "row",
-  justifyContent: "center",
-  alignItems: "center",
-  gap: 6,
-},
-
-deleteText: {
-  color: "#FFF",
-  fontSize: 12,
-  fontWeight: "700",
-},
-
-
+  branchItemActive: { backgroundColor: "#F0F8F2", borderColor: "#A9D7B5" },
+  branchIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: "#EAF5ED", alignItems: "center", justifyContent: "center" },
+  branchText: { flex: 1, color: COLORS.textDark, fontWeight: "700", fontSize: 13 },
+  noBranchText: { color: COLORS.textMuted, textAlign: "center", padding: 20 },
 });

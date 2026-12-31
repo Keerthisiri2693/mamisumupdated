@@ -89,10 +89,17 @@ const INDIA_STATES = [
   "Uttarakhand",
   "West Bengal",
 ];
-const { ActivityName } = useLocalSearchParams();
-
-
 const API_BASE_URL = "https://api.mamisum.com";
+
+// Convert backend-relative image paths (for example: images/shop_images/abc.webp)
+// into absolute URLs while leaving local picker URIs and full URLs unchanged.
+const resolveImageUri = (value?: string | null): string | null => {
+  if (!value || typeof value !== "string") return null;
+  const uri = value.trim();
+  if (!uri) return null;
+  if (/^(https?:|file:|content:|data:|blob:)/i.test(uri)) return uri;
+  return `${API_BASE_URL}/${uri.replace(/^\/+/, "")}`;
+};
 
 /* ================= FLOATING INPUT ================= */
 
@@ -415,8 +422,8 @@ const populateShop = (raw: any) => {
 
   setCategories(normalizeCategories(rawCategories));
 
-  setShopImage(s.ShopImage || s.shopImage || null);
-  setDocImage(s.DocumentImage || s.documentImage || null);
+  setShopImage(resolveImageUri(s.ShopImage || s.shopImage));
+  setDocImage(resolveImageUri(s.DocumentImage || s.documentImage));
 };
 
 
@@ -443,8 +450,8 @@ const populateShop = (raw: any) => {
     setShopOpen(Boolean(s.ShopOpenClose));
     setAcceptsPreOrders(Boolean(s.AcceptsPreOrders));
     setCategories(JSON.parse(s.ShopCategory || "[]"));
-    setShopImage(s.ShopImage || null);
-    setDocImage(s.DocumentImage || null);
+    setShopImage(resolveImageUri(s.ShopImage));
+    setDocImage(resolveImageUri(s.DocumentImage));
   } catch {
     Alert.alert("Error", "Failed to load shop");
   } finally {
@@ -716,17 +723,18 @@ const updateShop = async () => {
     
       <StatusBar style="light" backgroundColor={COLORS.primary} />
 
- <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-  <TouchableOpacity onPress={handleBack}>
-    <MaterialCommunityIcons name="arrow-left" size={24} color="#FFF" />
+ <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+  <TouchableOpacity onPress={handleBack} style={styles.headerBack} activeOpacity={0.8}>
+    <MaterialCommunityIcons name="arrow-left" size={22} color="#FFFFFF" />
   </TouchableOpacity>
-
   <View style={styles.headerCenter}>
-    <Text style={styles.headerTitle}>Profile</Text>
+    <Text style={styles.headerEyebrow}>MAMISUM • SHOP MANAGEMENT</Text>
+    <Text style={styles.headerTitle}>{isEditMode ? "Edit Shop Profile" : "Create Shop Profile"}</Text>
+    <Text style={styles.headerSubtitle}>Manage your store information</Text>
   </View>
-
-  {/* Right spacer (NO TEXT INSIDE) */}
-  <View style={{ width: 24 }} />
+  <View style={styles.headerRight}>
+    <MaterialCommunityIcons name="storefront-outline" size={21} color="#D8F3DF" />
+  </View>
 </View>
 
       <KeyboardAvoidingView
@@ -734,9 +742,23 @@ const updateShop = async () => {
         style={{ flex: 1 }}
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <ScrollView contentContainerStyle={styles.container}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.container}
+          >
+            <View style={styles.introCard}>
+              <View style={styles.introIcon}>
+                <MaterialCommunityIcons name="store-edit-outline" size={22} color={COLORS.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.introTitle}>Your business profile</Text>
+                <Text style={styles.introSubtitle}>Keep your shop details and customer-facing information up to date.</Text>
+              </View>
+            </View>
            
 {/* SHOP IMAGE */}
+<View style={styles.imageCard}>
 <Pressable
   android_ripple={{ color: "#E5E7EB" }}
   onPress={pickImage}
@@ -750,6 +772,9 @@ const updateShop = async () => {
     }
     style={styles.avatar}
   />
+  <View style={styles.cameraBadge}>
+    <MaterialCommunityIcons name="camera" size={17} color="#FFFFFF" />
+  </View>
 
   {shopImage && (
     <TouchableOpacity
@@ -761,6 +786,9 @@ const updateShop = async () => {
     </TouchableOpacity>
   )}
 </Pressable>
+<Text style={styles.imageTitle}>Shop Profile Photo</Text>
+<Text style={styles.imageHint}>Tap the photo to upload or change your shop image</Text>
+</View>
 
 
 {/* DOCUMENT */}
@@ -802,37 +830,76 @@ const updateShop = async () => {
 </Pressable>
 
 
-            <FloatingInput label="Shop Name" value={shopName} onChange={setShopName} error={errors.shopName} />
-            <FloatingInput label="Owner Name" value={ownerName} onChange={setOwnerName} error={errors.ownerName} />
-            <FloatingInput label="Mobile" value={mobile} onChange={setMobile} error={errors.mobile} />
-            <FloatingInput label="Email"  value={email}  onChange={setEmail}  error={errors.email} />
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={styles.sectionIcon}>
+                  <MaterialCommunityIcons name="storefront-outline" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Basic Information</Text>
+                  <Text style={styles.sectionHint}>Shop name and contact details</Text>
+                </View>
+              </View>
+              <FloatingInput label="Shop Name" value={shopName} onChange={setShopName} error={errors.shopName} />
+              <FloatingInput label="Owner Name" value={ownerName} onChange={setOwnerName} error={errors.ownerName} />
+              <FloatingInput label="Mobile" value={mobile} onChange={setMobile} error={errors.mobile} />
+              <FloatingInput label="Email" value={email} onChange={setEmail} error={errors.email} />
+            </View>
 
-            <FloatingInput label="Address" value={address} onChange={setAddress} error={errors.address} />
-            <FloatingInput label="City" value={city} onChange={setCity} error={errors.city} />
-            <Pressable onPress={() => setShowStateModal(true)}>
-  <View pointerEvents="none">
-    <FloatingInput label="State" value={state} />
-  </View>
-</Pressable>
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={styles.sectionIcon}>
+                  <MaterialCommunityIcons name="map-marker-radius-outline" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Shop Location</Text>
+                  <Text style={styles.sectionHint}>Where customers can find your shop</Text>
+                </View>
+              </View>
+              <FloatingInput label="Address" value={address} onChange={setAddress} error={errors.address} />
+              <FloatingInput label="City" value={city} onChange={setCity} error={errors.city} />
+              <Pressable onPress={() => setShowStateModal(true)}>
+                <View pointerEvents="none">
+                  <FloatingInput label="State" value={state} />
+                </View>
+              </Pressable>
+            </View>
 
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={styles.sectionIcon}>
+                  <MaterialCommunityIcons name="clock-time-four-outline" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Business Hours</Text>
+                  <Text style={styles.sectionHint}>Set your daily opening and closing time</Text>
+                </View>
+              </View>
+              <View style={styles.timeFieldsRow}>
+                <View style={{ flex: 1, position: "relative" }}>
+                  <FloatingInput label="Opening Time" value={openTime} editable={false} />
+                  <Pressable style={StyleSheet.absoluteFill} onPress={() => openTimePicker("open")} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Pressable onPress={() => openTimePicker("close")}>
+                    <View pointerEvents="none">
+                      <FloatingInput label="Closing Time" value={closeTime} editable={false} />
+                    </View>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
 
-             
-                    {/* OPEN TIME */}
-
-        <View style={{ position: "relative" }}>
-          <FloatingInput label="Opening Time" value={openTime} editable={false} />
-          <Pressable  style={StyleSheet.absoluteFill} onPress={() => openTimePicker("open")} />
-        </View>
-
-                     {/* CLOSE TIME */}
-       <Pressable onPress={() => openTimePicker("close")}>
-        <View pointerEvents="none">
-        <FloatingInput  label="Closing Time"  value={closeTime} editable={false} />
-        </View>
-       </Pressable>
-
-
-
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={styles.sectionIcon}>
+                  <MaterialCommunityIcons name="shape-outline" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Shop Categories</Text>
+                  <Text style={styles.sectionHint}>Choose the products your shop offers</Text>
+                </View>
+              </View>
         {/* CATEGORIES */}
 <Text style={styles.sectionTitle}>Categories</Text>
 
@@ -865,6 +932,18 @@ const updateShop = async () => {
 {errors.categories && (
   <Text style={styles.error}>{errors.categories}</Text>
 )}
+            </View>
+
+            <View style={styles.formSection}>
+              <View style={styles.sectionHeadingRow}>
+                <View style={styles.sectionIcon}>
+                  <MaterialCommunityIcons name="tune-variant" size={18} color={COLORS.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Shop Preferences</Text>
+                  <Text style={styles.sectionHint}>Manage subscription and order options</Text>
+                </View>
+              </View>
 
 
             {/* subscription*/}
@@ -924,8 +1003,9 @@ const updateShop = async () => {
           )}
         </View>
       )}
+            </View>
                {/* SAVE */}
-          <Pressable  android_ripple={{ color: "#0E6B2A" }}  style={styles.saveBtn}  onPress={isEditMode ? updateShop : saveProfile} >
+          <Pressable android_ripple={{ color: "#0E6B2A" }} style={styles.saveBtn} onPress={isEditMode ? updateShop : saveProfile} disabled={loading}>
                  {loading ? ( <ActivityIndicator color="#FFF" />  ) : (
             <Text style={styles.saveText}> {isEditMode ? "Update Shop" : "Save Shop"} </Text> )}
           </Pressable>
@@ -1089,227 +1169,153 @@ const updateShop = async () => {
 /* ================= STYLES ================= */
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.bg },
-  container: { padding: 16, paddingBottom: 40 },
+  safe: { flex: 1, backgroundColor: "#F3F8F4" },
+  container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 42 },
   title: { fontSize: 22, fontWeight: "800", color: COLORS.textDark, marginBottom: 16 },
 
-  avatarWrap: { alignSelf: "center", marginBottom: 20 },
-  avatar: { width: 120, height: 120, borderRadius: 60 },
-  removeBtn: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: COLORS.danger,
-    borderRadius: 10,
-    padding: 4,
+  header: {
+    backgroundColor: "#0B5D20", paddingHorizontal: 17, paddingBottom: 18,
+    flexDirection: "row", alignItems: "center", gap: 12,
+    borderBottomLeftRadius: 22, borderBottomRightRadius: 22,
   },
+  headerBack: {
+    width: 42, height: 42, borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    alignItems: "center", justifyContent: "center",
+  },
+  headerCenter: { flex: 1, alignItems: "flex-start" },
+  headerEyebrow: { color: "#BCE4C5", fontSize: 9, fontWeight: "800", letterSpacing: 1.15 },
+  headerTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginTop: 3 },
+  headerSubtitle: { color: "#D7EBDD", fontSize: 11, marginTop: 2 },
+  headerRight: {
+    width: 40, height: 40, borderRadius: 13,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    alignItems: "center", justifyContent: "center",
+  },
+
+  introCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: "#E8F4EA", borderRadius: 17, padding: 14,
+    marginBottom: 15, borderWidth: 1, borderColor: "#D7EBDD",
+  },
+  introIcon: {
+    width: 42, height: 42, borderRadius: 13, backgroundColor: "#FFFFFF",
+    alignItems: "center", justifyContent: "center",
+  },
+  introTitle: { color: "#123B22", fontSize: 14, fontWeight: "900" },
+  introSubtitle: { color: "#63806C", fontSize: 11, lineHeight: 16, marginTop: 3 },
+
+  imageCard: {
+    alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 19,
+    paddingVertical: 18, paddingHorizontal: 14, marginBottom: 15,
+    borderWidth: 1, borderColor: "#E2EDE5",
+  },
+  avatarWrap: { alignSelf: "center", marginBottom: 9, position: "relative" },
+  avatar: {
+    width: 108, height: 108, borderRadius: 34,
+    borderWidth: 3, borderColor: "#E0F0E4", backgroundColor: "#EDF4EF",
+  },
+  cameraBadge: {
+    position: "absolute", right: -3, bottom: -3, width: 34, height: 34,
+    borderRadius: 12, backgroundColor: COLORS.primary, borderWidth: 3,
+    borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center",
+  },
+  imageTitle: { color: COLORS.textDark, fontSize: 14, fontWeight: "800", marginTop: 2 },
+  imageHint: { color: COLORS.textMuted, fontSize: 11, textAlign: "center", marginTop: 4 },
+  removeBtn: {
+    position: "absolute", top: -5, right: -5, backgroundColor: COLORS.danger,
+    borderRadius: 12, padding: 5, zIndex: 2,
+  },
+
+  formSection: {
+    backgroundColor: "#FFFFFF", borderRadius: 19, padding: 15,
+    marginBottom: 14, borderWidth: 1, borderColor: "#E4EDE6",
+  },
+  sectionHeadingRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 16 },
+  sectionIcon: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: "#EAF5EC",
+    alignItems: "center", justifyContent: "center",
+  },
+  sectionTitle: { color: "#173B25", fontSize: 14, fontWeight: "900", marginBottom: 2 },
+  sectionHint: { color: "#829589", fontSize: 10, fontWeight: "500" },
+  timeFieldsRow: { flexDirection: "row", gap: 10 },
 
   field: {
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 14,
-    paddingTop: 18,
+    backgroundColor: "#FBFDFC", borderRadius: 13, borderWidth: 1,
+    borderColor: "#DCE9DF", paddingHorizontal: 14, paddingTop: 18,
   },
-  headerCenter: {
-  flex: 1,
-  alignItems: "center",
-},
-
   floatingLabel: {
-    position: "absolute",
-    left: 14,
-    backgroundColor: COLORS.card,
-    paddingHorizontal: 4,
-    color: COLORS.textMuted,
+    position: "absolute", left: 14, backgroundColor: "#FBFDFC",
+    paddingHorizontal: 4, color: "#789080",
   },
+  input: { height: 44, color: COLORS.textDark, fontSize: 14 },
+  error: { color: COLORS.danger, fontSize: 11, marginTop: 4, fontWeight: "600" },
 
-  input: { height: 44, color: COLORS.textDark },
-  error: { color: COLORS.danger, fontSize: 11, marginTop: 4 },
-
-  sectionTitle: { fontWeight: "700", marginVertical: 10 },
-
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "#E8F3EE",
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 13,
+    backgroundColor: "#F4F8F5", borderWidth: 1, borderColor: "#DCE9DF",
   },
-  chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { color: COLORS.textDark },
-  chipTextActive: { color: "#FFF", fontWeight: "700" },
-documentPreview: {
-  width: 48,
-  height: 48,
-  borderRadius: 6,
-  marginRight: 12,
-},
+  chipActive: { backgroundColor: "#128321", borderColor: "#128321" },
+  chipText: { color: "#355442", fontSize: 12, fontWeight: "700" },
+  chipTextActive: { color: "#FFFFFF", fontWeight: "800" },
 
-documentSub: {
-  fontSize: 12,
-  color: COLORS.textMuted,
-  marginTop: 2,
-},
-
-documentText: {
-  fontSize: 14,
-  fontWeight: "600",
-  color: COLORS.textDark,
-},
-
-
-header: {
-  backgroundColor: COLORS.primary,
-  paddingHorizontal: 16,
-  paddingBottom: 14,
-  flexDirection: "row",
-  alignItems: "center",
-},
-
-headerTitle: {
-  color: "#FFFFFF",
-  fontSize: 18,
-  fontWeight: "800",
-},
-
-
-
-
- toolbar: {
-    height: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    backgroundColor: COLORS.card,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  toolbarIcon: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  toolbarTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "800",
-    color: COLORS.textDark,
-  },
-
-
-
+  documentPreview: { width: 50, height: 50, borderRadius: 10, marginRight: 12 },
+  documentSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 3 },
+  documentText: { fontSize: 13, fontWeight: "800", color: COLORS.textDark },
   documentBox: {
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-    backgroundColor: COLORS.card,
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 20,
+    flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: "#FFFFFF",
+    padding: 15, borderRadius: 16, borderWidth: 1, borderColor: "#DCE9DF", marginBottom: 15,
   },
 
   saveBtn: {
-    backgroundColor: COLORS.primary,
-    padding: 16,
-    borderRadius: 16,
-    alignItems: "center",
-    marginTop: 20,
+    backgroundColor: "#128321", paddingVertical: 16, paddingHorizontal: 18,
+    borderRadius: 15, alignItems: "center", justifyContent: "center",
+    marginTop: 3, marginBottom: 10, shadowColor: "#0B5D20",
+    shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.16,
+    shadowRadius: 9, elevation: 3,
   },
+  saveText: { color: "#FFFFFF", fontWeight: "900", fontSize: 15, letterSpacing: 0.2 },
 
-  saveText: { color: "#FFF", fontWeight: "800", fontSize: 16 },
-
-  sheetOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "flex-end",
-  },
-
+  sheetOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.42)", justifyContent: "flex-end" },
   sheet: {
-    backgroundColor: COLORS.card,
-    padding: 16,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: "#FFFFFF", padding: 18,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
   },
-
-  sheetBtn: { alignItems: "center", paddingVertical: 10 },
-
+  sheetBtn: {
+    alignItems: "center", paddingVertical: 13, backgroundColor: "#EAF5EC",
+    borderRadius: 12, marginTop: 8,
+  },
 
   row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 10,
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+    paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "#EDF2EE",
   },
-  label: {
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  dateContainer: {
-    marginTop: 10,
-  },
+  label: { fontSize: 13, fontWeight: "800", color: "#244431" },
+  dateContainer: { marginTop: 12 },
   dateBox: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 6,
+    borderWidth: 1, borderColor: "#DCE9DF", borderRadius: 13,
+    padding: 14, marginTop: 8, backgroundColor: "#FBFDFC",
   },
-  dateText: {
-    fontSize: 15,
-    color: "#333",
-  },
+  dateText: { fontSize: 13, color: "#244431", fontWeight: "600" },
 
   branchOverlay: {
-  flex: 1,
-  backgroundColor: "rgba(0,0,0,0.5)",
-  justifyContent: "center",
-  alignItems: "center",
-},
-
-branchModal: {
-  width: "85%",
-  maxHeight: "70%",
-  backgroundColor: COLORS.card,
-  borderRadius: 16,
-  padding: 16,
-},
-
-branchTitle: {
- color:"#000",
-  fontSize: 18,
-  fontWeight: "800",
-  marginBottom: 12,
-},
-
-branchItem: {
-  padding: 14,
-  borderBottomWidth: 1,
-  borderBottomColor: COLORS.border,
-},
-
-branchName: {
-  color:"#000",
-  fontSize: 16,
-  fontWeight: "600",
-},
-
-branchCity: {
-  fontSize: 13,
-  color: COLORS.textMuted,
-},
-
-branchCancel: {
-  alignItems: "center",
-  paddingVertical: 12,
-},
-
- 
+    flex: 1, backgroundColor: "rgba(5,25,12,0.55)",
+    justifyContent: "center", alignItems: "center", padding: 22,
+  },
+  branchModal: {
+    width: "100%", maxHeight: "70%", backgroundColor: "#FFFFFF",
+    borderRadius: 22, padding: 18,
+  },
+  branchTitle: { color: "#153B23", fontSize: 18, fontWeight: "900", marginBottom: 12 },
+  branchItem: {
+    padding: 15, borderRadius: 13, marginBottom: 8,
+    backgroundColor: "#F5F9F6", borderWidth: 1, borderColor: "#E5EEE7",
+  },
+  branchName: { color: "#173B25", fontSize: 14, fontWeight: "800" },
+  branchCity: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+  branchCancel: {
+    alignItems: "center", paddingVertical: 12, marginTop: 5,
+    backgroundColor: "#FFF1F0", borderRadius: 12,
+  },
 });

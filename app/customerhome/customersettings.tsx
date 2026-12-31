@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
@@ -7,7 +8,9 @@ import {
   Alert,
   Image,
   Share,
-  ScrollView,   // ✅ ADD THIS
+  ScrollView,
+  BackHandler,
+  Platform,
 } from "react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,12 +21,12 @@ import { StatusBar } from "expo-status-bar";
 import { Picker } from "@react-native-picker/picker";
 import { useTranslation } from "react-i18next";
 
-
 import { setI18nLanguage } from "@/src/i18n";
-import { BackHandler, Platform } from "react-native";
-
 
 const API_BASE_URL = "https://api.mamisum.com";
+
+const PROFILE_API =
+  `${API_BASE_URL}/api/CustomerProfile/current-userprofile`;
 
 /* 🌿 THEME */
 const COLORS = {
@@ -49,9 +52,8 @@ const LANGUAGES = [
   "Odia",
   "Urdu",
   "Bengali",
-   "Assamese",
+  "Assamese",
 ];
-
 
 const LANGUAGE_MAP: Record<string, string> = {
   English: "en",
@@ -66,8 +68,16 @@ const LANGUAGE_MAP: Record<string, string> = {
   Odia: "or",
   Urdu: "ur",
   Bengali: "bn",
-  Assamese:"as",
-  
+  Assamese: "as",
+};
+
+type ProfileResponse = {
+  id?: string;
+  name?: string;
+  emailId?: string;
+  mobileNo?: string;
+  profileImage?: string | null;
+  userId?: string;
 };
 
 export default function CustomerSettings() {
@@ -77,355 +87,548 @@ export default function CustomerSettings() {
 
   const [language, setLanguage] = useState("English");
   const [token, setToken] = useState<string | null>(null);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
+
   const [profileImage, setProfileImage] = useState<string | null>(null);
- 
+  const [imageError, setImageError] = useState(false);
+
+  /* ================= PROFILE IMAGE URL ================= */
+
+  const getProfileImageUrl = useCallback(() => {
+    const imagePath = profileImage?.trim();
+
+    if (!imagePath) {
+      return null;
+    }
+
+    // Already a complete URL
+    if (/^https?:\/\//i.test(imagePath)) {
+      return imagePath;
+    }
+
+    // Remove starting slash
+    const cleanPath = imagePath.replace(/^\/+/, "");
+
+    // Avoid duplicate API base URL
+    const imageUrl = `${API_BASE_URL}/${cleanPath}`;
+
+    console.log("PROFILE IMAGE PATH:", imagePath);
+    console.log("PROFILE IMAGE URL:", imageUrl);
+
+    return imageUrl;
+  }, [profileImage]);
+
+  const profileImageUrl = getProfileImageUrl();
+
+  const getProfileImageSource = () => {
+    if (!profileImageUrl || imageError) {
+      return require("../../assets/images/account_icon.jpg");
+    }
+
+    return { uri: profileImageUrl };
+  };
 
   /* ================= INIT ================= */
 
- 
- 
-useEffect(() => {
-  const init = async () => {
-    const storedToken = await AsyncStorage.getItem("token");
+  useEffect(() => {
+    let mounted = true;
 
-    if (!storedToken) {
-      router.replace("/common/selectionpage");
-      return;
-    }
+    const init = async () => {
+      try {
+        const storedToken = await AsyncStorage.getItem("token");
 
-    setToken(storedToken);
-    await checkProfile(storedToken);
+        if (!storedToken) {
+          router.replace("/common/selectionpage");
+          return;
+        }
 
-    const savedLangCode = await AsyncStorage.getItem("selected_language");
-    if (savedLangCode) {
-      const label =
-        Object.keys(LANGUAGE_MAP).find(
-          key => LANGUAGE_MAP[key] === savedLangCode
-        ) || "English";
+        if (!mounted) return;
 
-      setLanguage(label);
-    }
-  };
+        setToken(storedToken);
 
-  init();
-}, []);
+        await checkProfile(storedToken);
 
+        const savedLangCode =
+          await AsyncStorage.getItem("selected_language");
 
-  /* 🔙 ANDROID BACK → GO TO HOME */
-useFocusEffect(
-  useCallback(() => {
-    if (Platform.OS !== "android") return;
+        if (savedLangCode && mounted) {
+          const label =
+            Object.keys(LANGUAGE_MAP).find(
+              key => LANGUAGE_MAP[key] === savedLangCode
+            ) || "English";
 
-    const onBackPress = () => {
-      router.replace("/customerhome/customerhome"); // ✅ Go Home
-      return true; // ⛔ block default back behavior
+          setLanguage(label);
+        }
+      } catch (error) {
+        console.log("SETTINGS INIT ERROR:", error);
+      }
     };
 
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      onBackPress
-    );
+    init();
 
-    return () => subscription.remove();
-  }, [])
-);
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
+  /* ================= ANDROID BACK ================= */
 
-  /* 🔁 Android onResume equivalent */
   useFocusEffect(
     useCallback(() => {
-      updateProfileUI();
-      if (token) getProfile(token);
+      if (Platform.OS !== "android") {
+        return;
+      }
+
+      const onBackPress = () => {
+        router.replace("/customerhome/customerhome");
+        return true;
+      };
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      return () => subscription.remove();
+    }, [router])
+  );
+
+  /* ================= REFRESH PROFILE ON FOCUS ================= */
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const refreshProfile = async () => {
+        await updateProfileUI();
+
+        const storedToken = token || await AsyncStorage.getItem("token");
+
+        if (storedToken && active) {
+          if (!token) {
+            setToken(storedToken);
+          }
+
+          await getProfile(storedToken);
+        }
+      };
+
+      refreshProfile();
+
+      return () => {
+        active = false;
+      };
     }, [token])
   );
 
+  /* ================= CHECK PROFILE ================= */
 
-const checkProfile = async (authToken: string) => {
-  try {
-    const res = await fetch(
-      `${API_BASE_URL}/api/CustomerProfile/current-userprofile`,
-      {
-        headers: { Authorization: `Bearer ${authToken}` },
-      }
-    );
+  const checkProfile = async (authToken: string) => {
+    try {
+      const res = await fetch(PROFILE_API, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          Accept: "application/json",
+        },
+      });
 
-    const text = await res.text();
-    console.log("👤 checkProfile:", res.status, text);
+      const responseText = await res.text();
 
-    let profile: any = null;
+      console.log("CHECK PROFILE STATUS:", res.status);
+      console.log("CHECK PROFILE RESPONSE:", responseText);
 
-    // ✅ SAFE JSON PARSE
-    if (text && text.trim().startsWith("{")) {
+      let profile: ProfileResponse | null = null;
+
       try {
-        profile = JSON.parse(text);
-      } catch (e) {
-        console.log("⚠️ checkProfile JSON parse skipped");
+        profile = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        console.log("CHECK PROFILE JSON PARSE ERROR");
       }
-    }
 
-    // ❌ API failed or empty profile
-    if (!res.ok || !profile?.name || profile.name.trim() === "") {
+      if (!res.ok || !profile?.name?.trim()) {
+        router.replace("/customerhome/customerprofile");
+        return;
+      }
+
+      await getProfile(authToken);
+    } catch (error) {
+      console.log("CHECK PROFILE ERROR:", error);
       router.replace("/customerhome/customerprofile");
-      return;
     }
-
-    // ✅ profile exists → load data
-    await getProfile(authToken);
-
-  } catch (err) {
-    console.log("❌ checkProfile error:", err);
-    router.replace("/customerhome/customerprofile");
-  }
-};
-
-
+  };
 
   /* ================= LANGUAGE ================= */
+
   const changeLanguage = async (label: string) => {
     try {
       const langCode = LANGUAGE_MAP[label];
+
       if (!langCode) return;
 
       await setI18nLanguage(langCode);
-      setLanguage(label);
-    } catch (e) {
-      console.log("LANGUAGE CHANGE ERROR", e);
-    }
-  };
 
-  /* ================= SESSION ================= */
-  const loadSession = async () => {
-    const storedToken = await AsyncStorage.getItem("token");
-    if (!storedToken) {
-      router.push("/common/selectionpage");
-      return;
+      setLanguage(label);
+
+      await AsyncStorage.setItem("selected_language", langCode);
+    } catch (error) {
+      console.log("LANGUAGE CHANGE ERROR:", error);
     }
-    setToken(storedToken);
   };
 
   /* ================= PROFILE CACHE ================= */
+
   const updateProfileUI = async () => {
-    setName((await AsyncStorage.getItem("name")) || "");
-    setEmail((await AsyncStorage.getItem("email")) || "");
-    setMobile((await AsyncStorage.getItem("mobile")) || "");
-    setProfileImage(await AsyncStorage.getItem("profile_image"));
+    try {
+      const cachedName = await AsyncStorage.getItem("name");
+      const cachedEmail = await AsyncStorage.getItem("email");
+      const cachedMobile = await AsyncStorage.getItem("mobile");
+      const cachedImage = await AsyncStorage.getItem("profile_image");
+
+      setName(cachedName || "");
+      setEmail(cachedEmail || "");
+      setMobile(cachedMobile || "");
+      setProfileImage(cachedImage || null);
+      setImageError(false);
+    } catch (error) {
+      console.log("PROFILE CACHE ERROR:", error);
+    }
   };
 
-  /* ================= PROFILE API ================= */
- const getProfile = async (authToken: string) => {
-  try {
-    const res = await fetch(
-      `${API_BASE_URL}/api/CustomerProfile/current-userprofile`,
-      {
-        headers: { Authorization: `Bearer ${authToken}` },
-      }
-    );
+  /* ================= GET PROFILE API ================= */
 
-    const text = await res.text();
-    console.log("👤 getProfile:", res.status, text);
+  const getProfile = async (authToken: string) => {
+    try {
+      const res = await fetch(PROFILE_API, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          Accept: "application/json",
+        },
+      });
 
-    let user: any = null;
+      const responseText = await res.text();
 
-    // ✅ SAFE JSON PARSE
-    if (text && text.trim().startsWith("{")) {
+      console.log("GET PROFILE STATUS:", res.status);
+      console.log("GET PROFILE RESPONSE:", responseText);
+
+      let user: ProfileResponse | null = null;
+
       try {
-        user = JSON.parse(text);
-      } catch (e) {
-        console.log("⚠️ getProfile JSON parse skipped");
+        user = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        console.log("GET PROFILE JSON PARSE ERROR");
       }
+
+      if (!res.ok || !user?.name) {
+        console.log("PROFILE API FAILED");
+        router.push("/customerhome/customerprofile");
+        return;
+      }
+
+      const newImage = user.profileImage?.trim() || null;
+
+      setName(user.name || "");
+      setEmail(user.emailId || "");
+      setMobile(user.mobileNo || "");
+
+      // Reset image error when profile image changes
+      setImageError(false);
+      setProfileImage(newImage);
+
+      await AsyncStorage.multiSet([
+        ["name", user.name || ""],
+        ["email", user.emailId || ""],
+        ["mobile", user.mobileNo || ""],
+        ["profile_image", newImage || ""],
+      ]);
+
+      console.log("PROFILE IMAGE FROM API:", newImage);
+    } catch (error) {
+      console.log("GET PROFILE ERROR:", error);
     }
-
-    // ❌ No profile / invalid response
-    if (!res.ok || !user?.name) {
-      router.push("/customerhome/customerprofile");
-      return;
-    }
-
-    // ✅ UPDATE UI
-    setName(user.name);
-    setEmail(user.emailId);
-    setMobile(user.mobileNo);
-    setProfileImage(user.profileImage || null);
-
-    await AsyncStorage.multiSet([
-      ["name", user.name],
-      ["email", user.emailId ?? ""],
-      ["mobile", user.mobileNo ?? ""],
-      ["profile_image", user.profileImage ?? ""],
-    ]);
-
-  } catch (e) {
-    console.log("❌ getProfile error:", e);
-  }
-};
+  };
 
   /* ================= LOGOUT ================= */
+
   const logout = () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
-      { text: "Cancel" },
-      {
-        text: "Yes",
-        onPress: async () => {
-          await AsyncStorage.multiRemove([
-            "token",
-            "loginuserId",
-            "USER_ROLE",
-            "name",
-            "email",
-            "mobile",
-            "profile_image",
-          ]);
-          router.push("/common/selectionpage");
+    Alert.alert(
+      "Logout",
+      "Are you sure you want to logout?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
         },
-      },
-    ]);
+        {
+          text: "Yes",
+          onPress: async () => {
+            await AsyncStorage.multiRemove([
+              "token",
+              "loginuserId",
+              "USER_ROLE",
+              "name",
+              "email",
+              "mobile",
+              "profile_image",
+            ]);
+
+            router.replace("/common/selectionpage");
+          },
+        },
+      ]
+    );
   };
 
   /* ================= SHARE ================= */
-  const shareApp = async () => {
-    await Share.share({
-      message:
-        "Download our app: https://play.google.com/store/apps/details?id=com.example.meat",
-    });
-  };
 
-  /* ================= IMAGE ================= */
-  const getProfileImageSource = () => {
-    if (!profileImage) {
-      return require("../../assets/images/account_icon.jpg");
+  const shareApp = async () => {
+    try {
+      await Share.share({
+        message:
+          "Download our app: https://play.google.com/store/apps/details?id=com.example.meat",
+      });
+    } catch (error) {
+      console.log("SHARE ERROR:", error);
     }
-    if (profileImage.startsWith("http")) {
-      return { uri: profileImage };
-    }
-    return { uri: API_BASE_URL + profileImage };
   };
 
   /* ================= UI ================= */
+
   return (
     <View style={styles.container}>
-      <StatusBar style="light" backgroundColor={COLORS.primary} />
+      <StatusBar
+        style="light"
+        backgroundColor={COLORS.primary}
+      />
 
       {/* HEADER */}
-      <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
-       <TouchableOpacity
-  onPress={() => router.replace("/customerhome/customerhome")}
->
-  <MaterialCommunityIcons name="arrow-left" size={26} color="#FFF" />
-</TouchableOpacity>
-          
-        <Text style={styles.headerTitle}>{t("settings")}</Text>
+      <View
+        style={[
+          styles.header,
+          { paddingTop: insets.top + 14 },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() =>
+            router.replace("/customerhome/customerhome")
+          }
+          activeOpacity={0.7}
+        >
+          <MaterialCommunityIcons
+            name="arrow-left"
+            size={26}
+            color="#FFFFFF"
+          />
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>
+          {t("settings")}
+        </Text>
+
         <View style={{ width: 26 }} />
       </View>
 
-       <ScrollView
+      <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 80 }}
+        contentContainerStyle={{
+          paddingBottom: 80,
+        }}
         showsVerticalScrollIndicator={false}
       >
+        {/* PROFILE CARD */}
+        <View style={styles.profileCard}>
+          <View style={styles.avatarContainer}>
+            <Image
+              key={profileImageUrl || "default-profile"}
+              source={getProfileImageSource()}
+              style={styles.avatar}
+              resizeMode="cover"
+              onLoad={() => {
+                console.log("PROFILE IMAGE LOADED:", profileImageUrl);
+              }}
+              onError={(error) => {
+                console.log(
+                  "PROFILE IMAGE LOAD ERROR:",
+                  error.nativeEvent.error
+                );
 
-      {/* PROFILE */}
-      <View style={styles.profileCard}>
-        <Image source={getProfileImageSource()} style={styles.avatar} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{name}</Text>
-          <Text style={styles.sub}>{email}</Text>
-          <Text style={styles.sub}>{mobile}</Text>
-        </View>
-        <TouchableOpacity
-          onPress={() => router.push("/customerhome/customerprofile")}
-        >
-          <MaterialCommunityIcons
-            name="pencil-outline"
-            size={22}
-            color={COLORS.primary}
-          />
-        </TouchableOpacity>
-      </View>
+                setImageError(true);
+              }}
+            />
+          </View>
 
-      {/* PAST ORDERS */}
-      <SettingItem
-        icon="clipboard-list-outline"
-        label={t("pastorder")}
-        onPress={() => router.push("/customerhome/customerorder")}
-      />
-     <SettingItem
-  icon="receipt-outline"
-  label={t("myreview")}
-  onPress={() => router.push("/customerhome/customerreviewscreen")}
-/>
+          <View style={styles.profileDetails}>
+            <Text style={styles.name}>
+              {name || "Customer"}
+            </Text>
 
-      {/* LANGUAGE */}
-      <View style={styles.card}>
-        <View style={styles.settingRow}>
-          <View style={styles.row}>
+            <Text style={styles.sub}>
+              {email}
+            </Text>
+
+            <Text style={styles.sub}>
+              {mobile}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={() =>
+              router.push("/customerhome/customerprofile")
+            }
+            activeOpacity={0.7}
+          >
             <MaterialCommunityIcons
-              name="translate"
+              name="pencil-outline"
               size={22}
               color={COLORS.primary}
             />
-            <Text style={styles.settingLabel}>{t("language")}</Text>
-          </View>
-          <Picker selectedValue={language} onValueChange={changeLanguage}>
-            {LANGUAGES.map(l => (
-              <Picker.Item key={l} label={l} value={l} />
-            ))}
-          </Picker>
+          </TouchableOpacity>
         </View>
-      </View>
 
-      {/* PASSWORD */}
- <SettingItem
-  icon="lock-reset"
-  label={t("changepassword")}
-  onPress={() => router.push("/customerhome/changepassword")}
-/>
+        {/* PAST ORDERS */}
+        <SettingItem
+          icon="clipboard-list-outline"
+          label={t("pastorder")}
+          onPress={() =>
+            router.push("/customerhome/customerorder")
+          }
+        />
 
+        {/* MY REVIEWS */}
+        <SettingItem
+          icon="receipt-outline"
+          label={t("myreview")}
+          onPress={() =>
+            router.push("/customerhome/customerreviewscreen")
+          }
+        />
 
+        {/* LANGUAGE */}
+        <View style={styles.card}>
+          <View style={styles.settingRow}>
+            <View style={styles.row}>
+              <MaterialCommunityIcons
+                name="translate"
+                size={22}
+                color={COLORS.primary}
+              />
 
+              <Text style={styles.settingLabel}>
+                {t("language")}
+              </Text>
+            </View>
 
-      <SettingItem icon="share-variant" label={t("shareapp")} onPress={shareApp} />
-      <SettingItem
-        icon="information-outline"
-        label={t("aboutus")}
-        onPress={() => router.push("/common/settingcommon/aboutus")}
-      />
-      <SettingItem
-        icon="shield-check-outline"
-        label={t("privacypolicy")}
-        onPress={() => router.push("/common/settingcommon/privacypolicy")}
-      />
-      <SettingItem
-        icon="file-document-outline"
-        label={t("termsofuse")}
-        onPress={() => router.push("/common/settingcommon/termsofuse")}
-      />
-      <SettingItem
-        icon="logout"
-        label={t("logout")}
-        danger
-        onPress={logout}
-      />
+            <Picker
+              selectedValue={language}
+              onValueChange={changeLanguage}
+              style={styles.picker}
+              dropdownIconColor={COLORS.primary}
+            >
+              {LANGUAGES.map(item => (
+                <Picker.Item
+                  key={item}
+                  label={item}
+                  value={item}
+                />
+              ))}
+            </Picker>
+          </View>
+        </View>
 
+        {/* CHANGE PASSWORD */}
+        <SettingItem
+          icon="lock-reset"
+          label={t("changepassword")}
+          onPress={() =>
+            router.push("/customerhome/changepassword")
+          }
+        />
+
+        {/* SHARE APP */}
+        <SettingItem
+          icon="share-variant"
+          label={t("shareapp")}
+          onPress={shareApp}
+        />
+
+        {/* ABOUT US */}
+        <SettingItem
+          icon="information-outline"
+          label={t("aboutus")}
+          onPress={() =>
+            router.push("/common/settingcommon/aboutus")
+          }
+        />
+
+        {/* PRIVACY POLICY */}
+        <SettingItem
+          icon="shield-check-outline"
+          label={t("privacypolicy")}
+          onPress={() =>
+            router.push("/common/settingcommon/privacypolicy")
+          }
+        />
+
+        {/* TERMS OF USE */}
+        <SettingItem
+          icon="file-document-outline"
+          label={t("termsofuse")}
+          onPress={() =>
+            router.push("/common/settingcommon/termsofuse")
+          }
+        />
+
+        {/* LOGOUT */}
+        <SettingItem
+          icon="logout"
+          label={t("logout")}
+          danger
+          onPress={logout}
+        />
       </ScrollView>
     </View>
-    
   );
 }
 
-/* ================= ITEM ================= */
-const SettingItem = ({ icon, label, onPress, danger = false }: any) => (
-  <TouchableOpacity style={styles.item} onPress={onPress}>
+/* ================= SETTING ITEM ================= */
+
+type SettingItemProps = {
+  icon: string;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+};
+
+const SettingItem = ({
+  icon,
+  label,
+  onPress,
+  danger = false,
+}: SettingItemProps) => (
+  <TouchableOpacity
+    style={styles.item}
+    onPress={onPress}
+    activeOpacity={0.7}
+  >
     <MaterialCommunityIcons
-      name={icon}
+      name={icon as any}
       size={22}
       color={danger ? COLORS.danger : COLORS.primary}
     />
-    <Text style={[styles.itemText, danger && { color: COLORS.danger }]}>
+
+    <Text
+      style={[
+        styles.itemText,
+        danger && { color: COLORS.danger },
+      ]}
+    >
       {label}
     </Text>
+
     <MaterialCommunityIcons
       name="chevron-right"
       size={22}
@@ -435,8 +638,13 @@ const SettingItem = ({ icon, label, onPress, danger = false }: any) => (
 );
 
 /* ================= STYLES ================= */
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+
   header: {
     backgroundColor: COLORS.primary,
     paddingHorizontal: 16,
@@ -445,7 +653,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  headerTitle: { color: "#FFF", fontSize: 18, fontWeight: "800" },
+
+  headerTitle: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+
   profileCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -454,10 +668,47 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     gap: 12,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.06,
+    shadowRadius: 5,
   },
-  avatar: { width: 64, height: 64, borderRadius: 32 },
-  name: { fontSize: 16, fontWeight: "800", color: COLORS.textDark },
-  sub: { fontSize: 13, color: COLORS.textMuted },
+
+  avatarContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    overflow: "hidden",
+    backgroundColor: "#E5F2E9",
+  },
+
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#E5F2E9",
+  },
+
+  profileDetails: {
+    flex: 1,
+    gap: 3,
+  },
+
+  name: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: COLORS.textDark,
+  },
+
+  sub: {
+    fontSize: 13,
+    color: COLORS.textMuted,
+  },
+
   item: {
     flexDirection: "row",
     alignItems: "center",
@@ -466,7 +717,16 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     borderRadius: 14,
+    elevation: 1,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
+
   itemText: {
     flex: 1,
     marginLeft: 12,
@@ -474,14 +734,33 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.textDark,
   },
-  settingRow: { marginBottom: 8 },
-  settingLabel: { fontWeight: "600", color: COLORS.textDark },
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+
+  settingRow: {
+    marginBottom: 8,
+  },
+
+  settingLabel: {
+    fontWeight: "600",
+    color: COLORS.textDark,
+    fontSize: 15,
+  },
+
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
     padding: 14,
     marginHorizontal: 16,
     marginBottom: 16,
+  },
+
+  picker: {
+    width: "100%",
+    marginTop: 6,
   },
 });
